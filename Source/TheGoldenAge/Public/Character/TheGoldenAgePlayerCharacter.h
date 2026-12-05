@@ -63,6 +63,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	void Attack(const struct FInputActionValue& Value);
 
+	UFUNCTION(BlueprintCallable, Category = "Chat")
+	void Chat(const struct FInputActionValue& Value);
+
 	/** Snaps the character to a world-horizontal facing direction (e.g. combat aim from the Player Controller). */
 	UFUNCTION(BlueprintCallable, Category = "Movement")
 	void RequestFaceDirection(const FVector& WorldDirection);
@@ -139,6 +142,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> AttackAction;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> ChatAction;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Movement")
 	float MinMovingSpeed = 10.f;
 
@@ -197,6 +203,7 @@ protected:
 	void TryHeroAttackHit(float AttackPlaybackTime, float AttackPlayLength);
 	void PushHeroAttackAnimState(UAnimInstance* AnimInstance);
 	void BindHealthBar();
+	bool IsLocalChatBlockingInput() const;
 
 	UFUNCTION()
 	void HandleDied();

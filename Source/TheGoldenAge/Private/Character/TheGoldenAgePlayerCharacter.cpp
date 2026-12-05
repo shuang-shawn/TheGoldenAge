@@ -8,6 +8,7 @@
 #include "Player/TheGoldenAgePlayerController.h"
 #include "Spacetime/TheGoldenAgeMonsterSync.h"
 #include "Spacetime/TheGoldenAgePlayerSync.h"
+#include "UI/TheGoldenAgeChatWidget.h"
 #include "UI/TheGoldenAgeHealthBarWidget.h"
 
 #include "Camera/CameraComponent.h"
@@ -188,6 +189,13 @@ ATheGoldenAgePlayerCharacter::ATheGoldenAgePlayerCharacter()
 		AttackAction = AttackActionAsset.Object;
 	}
 
+	static ConstructorHelpers::FObjectFinder<UInputAction> ChatActionAsset(
+		TEXT("/Game/_Main/Input/IA_Chat.IA_Chat"));
+	if (ChatActionAsset.Succeeded())
+	{
+		ChatAction = ChatActionAsset.Object;
+	}
+
 	static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> HeroAttackSequenceAsset(
 		TEXT("/Game/RPGHeroSquad/Animation/TinyHero/Anim_Attack01_TinyHero.Anim_Attack01_TinyHero"));
 	if (HeroAttackSequenceAsset.Succeeded())
@@ -282,12 +290,71 @@ void ATheGoldenAgePlayerCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 		{
 			EnhancedInput->BindAction(AttackAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::Attack);
 		}
+		if (!ChatAction)
+		{
+			ChatAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_Chat.IA_Chat"));
+		}
+		if (ChatAction)
+		{
+			EnhancedInput->BindAction(ChatAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::Chat);
+		}
 	}
+}
+
+bool ATheGoldenAgePlayerCharacter::IsLocalChatBlockingInput() const
+{
+	if (!IsLocallyControlled())
+	{
+		return false;
+	}
+
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+
+	const UTheGoldenAgePlayerSync* Sync = World->GetSubsystem<UTheGoldenAgePlayerSync>();
+	if (!Sync)
+	{
+		return false;
+	}
+
+	const UTheGoldenAgeChatWidget* ChatWidget = Sync->GetChatWidget();
+	return ChatWidget && ChatWidget->IsChatFocused();
+}
+
+void ATheGoldenAgePlayerCharacter::Chat(const FInputActionValue& /*Value*/)
+{
+	if (!IsLocallyControlled())
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	UTheGoldenAgePlayerSync* Sync = World->GetSubsystem<UTheGoldenAgePlayerSync>();
+	if (!Sync || !Sync->IsLoggedIn())
+	{
+		return;
+	}
+
+	UTheGoldenAgeChatWidget* ChatWidget = Sync->GetChatWidget();
+	if (!ChatWidget || ChatWidget->IsChatFocused())
+	{
+		return;
+	}
+
+	ChatWidget->RequestFocusChat();
 }
 
 void ATheGoldenAgePlayerCharacter::Move(const FInputActionValue& Value)
 {
-	if (IsDead())
+	if (IsDead() || IsLocalChatBlockingInput())
 	{
 		return;
 	}
@@ -328,6 +395,11 @@ void ATheGoldenAgePlayerCharacter::RequestFaceDirection(const FVector& WorldDire
 
 void ATheGoldenAgePlayerCharacter::Look(const FInputActionValue& Value)
 {
+	if (IsLocalChatBlockingInput())
+	{
+		return;
+	}
+
 	const FVector2D LookVector = Value.Get<FVector2D>();
 	TargetCameraYaw += LookVector.X * CameraYawRotateSpeed;
 
@@ -338,6 +410,11 @@ void ATheGoldenAgePlayerCharacter::Look(const FInputActionValue& Value)
 
 void ATheGoldenAgePlayerCharacter::OnCameraRotateStarted()
 {
+	if (IsLocalChatBlockingInput())
+	{
+		return;
+	}
+
 	bRotatingCamera = true;
 
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
@@ -350,6 +427,11 @@ void ATheGoldenAgePlayerCharacter::OnCameraRotateStarted()
 
 void ATheGoldenAgePlayerCharacter::Attack(const FInputActionValue& /*Value*/)
 {
+	if (IsLocalChatBlockingInput())
+	{
+		return;
+	}
+
 	if (!IsLocallyControlled() || IsDead() || bIsAttacking)
 	{
 		return;

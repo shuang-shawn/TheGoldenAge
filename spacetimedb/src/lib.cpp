@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -165,9 +166,20 @@ SPACETIMEDB_TABLE(MonsterRespawnTimer, monster_respawn_timer, Private)
 FIELD_PrimaryKeyAutoInc(monster_respawn_timer, scheduled_id)
 SPACETIMEDB_SCHEDULE(monster_respawn_timer, 1, respawn_monster)
 
+// Public event table. Rows are delivered to subscribed clients once and are not stored.
+struct ChatMessage
+{
+    std::string sender;
+    std::string text;
+    Timestamp sent_at;
+};
+SPACETIMEDB_STRUCT(ChatMessage, sender, text, sent_at)
+SPACETIMEDB_TABLE(ChatMessage, chat_message, Public, true)
+
 namespace
 {
 constexpr size_t kMaxUsernameLength = 24;
+constexpr size_t kMaxChatLength = 200;
 constexpr float kPlayerMaxHealth = 100.f;
 constexpr float kMonsterMaxHealth = 100.f;
 constexpr float kDefaultMonsterAttackDamage = 15.f;
@@ -202,6 +214,26 @@ bool IsValidUsername(const std::string& Name)
 bool PasswordMatches(const Account& AccountRow, const std::string& Password)
 {
     return AccountRow.password == Password;
+}
+
+std::string TrimWhitespace(std::string Value)
+{
+    const auto NotSpace = [](unsigned char Character) { return !std::isspace(Character); };
+    Value.erase(Value.begin(), std::find_if(Value.begin(), Value.end(), NotSpace));
+    Value.erase(std::find_if(Value.rbegin(), Value.rend(), NotSpace).base(), Value.end());
+    return Value;
+}
+
+bool HasControlCharacters(const std::string& Value)
+{
+    for (const char Character : Value)
+    {
+        if (static_cast<unsigned char>(Character) < 32)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool IsZeroIdentity(const Identity& Key)
@@ -1051,5 +1083,44 @@ SPACETIMEDB_REDUCER(update_player_transform, ReducerContext ctx, DbVector3 posit
         return Err("Not logged in");
     }
 
+    return Ok();
+}
+
+SPACETIMEDB_REDUCER(send_chat, ReducerContext ctx, std::string text)
+{
+    if (!ctx.connection_id)
+    {
+        return Err("Not logged in");
+    }
+
+    const auto Session = ctx.db[player_session_connection_id].find(*ctx.connection_id);
+    if (!Session)
+    {
+        return Err("Not logged in");
+    }
+
+    auto PlayerRow = ctx.db[player_name].find(Session->name);
+    if (!PlayerRow || !PlayerRow->online)
+    {
+        return Err("Not logged in");
+    }
+
+    text = TrimWhitespace(text);
+    if (text.empty())
+    {
+        return Err("Message cannot be empty");
+    }
+
+    if (text.size() > kMaxChatLength)
+    {
+        return Err("Message too long");
+    }
+
+    if (HasControlCharacters(text))
+    {
+        return Err("Message contains invalid characters");
+    }
+
+    ctx.db[chat_message].insert(ChatMessage{PlayerRow->name, text, ctx.timestamp});
     return Ok();
 }

@@ -4,6 +4,7 @@
 #include "ModuleBindings/SpacetimeDBClient.g.h"
 #include "DBCache/WithBsatn.h"
 #include "BSATN/UEBSATNHelpers.h"
+#include "ModuleBindings/Tables/ChatMessageTable.g.h"
 #include "ModuleBindings/Tables/MonsterTable.g.h"
 #include "ModuleBindings/Tables/PlayerTable.g.h"
 
@@ -18,6 +19,7 @@ UDbConnection::UDbConnection(const FObjectInitializer& ObjectInitializer) : Supe
 	Procedures = ObjectInitializer.CreateDefaultSubobject<URemoteProcedures>(this, TEXT("RemoteProcedures"));
 	Procedures->Conn = this;
 
+	RegisterTable<FChatMessageType, UChatMessageTable, FEventContext>(TEXT("chat_message"), Db->ChatMessage);
 	RegisterTable<FMonsterType, UMonsterTable, FEventContext>(TEXT("monster"), Db->Monster);
 	RegisterTable<FPlayerType, UPlayerTable, FEventContext>(TEXT("player"), Db->Player);
 }
@@ -54,11 +56,13 @@ void URemoteTables::Initialize()
 {
 
 	/** Creating tables */
+	ChatMessage = NewObject<UChatMessageTable>(this);
 	Monster = NewObject<UMonsterTable>(this);
 	Player = NewObject<UPlayerTable>(this);
 	/**/
 
 	/** Initialization */
+	ChatMessage->PostInitialize();
 	Monster->PostInitialize();
 	Player->PostInitialize();
 	/**/
@@ -340,6 +344,52 @@ bool URemoteReducers::InvokeSeedMonstersWithArgs(const FReducerEventContext& Con
     return true;
 }
 
+void URemoteReducers::SendChat(const FString& Text)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FSendChatArgs ReducerArgs(Text);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("send_chat"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SendChat(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeSendChat(const FReducerEventContext& Context, const USendChatReducer* Args)
+{
+    if (!OnSendChat.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SendChat"));
+        }
+        return false;
+    }
+
+    OnSendChat.Broadcast(Context, Args->Text);
+    return true;
+}
+
+bool URemoteReducers::InvokeSendChatWithArgs(const FReducerEventContext& Context, const FSendChatArgs& Args)
+{
+    if (!OnSendChat.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SendChat"));
+        }
+        return false;
+    }
+
+    OnSendChat.Broadcast(Context, Args.Text);
+    return true;
+}
+
 void URemoteReducers::UpdatePlayerTransform(const FDbVector3Type& Position, const FDbRotatorType& Rotation, const bool IsAttacking)
 {
     if (!Conn)
@@ -509,6 +559,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
         Reducers->InvokeSeedMonstersWithArgs(Context, Args);
         return;
     }
+    if (ReducerName == TEXT("send_chat"))
+    {
+        FSendChatArgs Args = ReducerEvent.Reducer.GetAsSendChat();
+        Reducers->InvokeSendChatWithArgs(Context, Args);
+        return;
+    }
     if (ReducerName == TEXT("update_player_transform"))
     {
         FUpdatePlayerTransformArgs Args = ReducerEvent.Reducer.GetAsUpdatePlayerTransform();
@@ -615,6 +671,14 @@ USubscriptionBuilder* USubscriptionBuilder::AddBlueprintQuery(const FBlueprintQu
 {
 	PendingSqlQueries.Add(Query.Sql);
 	return this;
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddChatMessageQuery(const FChatMessageQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
 }
 
 USubscriptionBuilder* USubscriptionBuilder::AddMonsterQuery(const FMonsterQuery& Query)

@@ -30,6 +30,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void OnPossess(APawn* InPawn) override;
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
 	/** Console: DamageLocalPlayer 25. Asks the server to damage the possessed player. */
 	UFUNCTION(Exec)

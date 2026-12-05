@@ -18,7 +18,9 @@
 #include "ModuleBindings/Reducers/Login.g.h"
 #include "ModuleBindings/Reducers/MonsterAttackPlayer.g.h"
 #include "ModuleBindings/Reducers/SeedMonsters.g.h"
+#include "ModuleBindings/Reducers/SendChat.g.h"
 #include "ModuleBindings/Reducers/UpdatePlayerTransform.g.h"
+#include "ModuleBindings/Types/ChatMessageType.g.h"
 #include "ModuleBindings/Types/DbRotatorType.g.h"
 #include "ModuleBindings/Types/DbVector3Type.g.h"
 #include "ModuleBindings/Types/MonsterType.g.h"
@@ -36,6 +38,7 @@ class USubscriptionBuilder;
 class USubscriptionHandle;
 
 /** Forward declaration for tables */
+class UChatMessageTable;
 class UMonsterTable;
 class UPlayerTable;
 /***/
@@ -113,6 +116,7 @@ enum class EReducerTag : uint8
     Login,
     MonsterAttackPlayer,
     SeedMonsters,
+    SendChat,
     UpdatePlayerTransform
 };
 
@@ -125,7 +129,7 @@ public:
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
     EReducerTag Tag = static_cast<EReducerTag>(0);
 
-    TVariant<FDamageMonsterArgs, FDamagePlayerArgs, FEnsureMonsterTickArgs, FLoginArgs, FMonsterAttackPlayerArgs, FSeedMonstersArgs, FUpdatePlayerTransformArgs> Data;
+    TVariant<FDamageMonsterArgs, FDamagePlayerArgs, FEnsureMonsterTickArgs, FLoginArgs, FMonsterAttackPlayerArgs, FSeedMonstersArgs, FSendChatArgs, FUpdatePlayerTransformArgs> Data;
 
     // Optional metadata
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
@@ -229,6 +233,22 @@ public:
         return Data.Get<FSeedMonstersArgs>();
     }
 
+    static FReducer SendChat(const FSendChatArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::SendChat;
+        Out.Data.Set<FSendChatArgs>(Value);
+        Out.ReducerName = TEXT("send_chat");
+        return Out;
+    }
+
+    FORCEINLINE bool IsSendChat() const { return Tag == EReducerTag::SendChat; }
+    FORCEINLINE FSendChatArgs GetAsSendChat() const
+    {
+        ensureMsgf(IsSendChat(), TEXT("Reducer does not hold SendChat!"));
+        return Data.Get<FSendChatArgs>();
+    }
+
     static FReducer UpdatePlayerTransform(const FUpdatePlayerTransformArgs& Value)
     {
         FReducer Out;
@@ -262,6 +282,8 @@ public:
             return GetAsMonsterAttackPlayer() == Other.GetAsMonsterAttackPlayer();
         case EReducerTag::SeedMonsters:
             return GetAsSeedMonsters() == Other.GetAsSeedMonsters();
+        case EReducerTag::SendChat:
+            return GetAsSendChat() == Other.GetAsSendChat();
         case EReducerTag::UpdatePlayerTransform:
             return GetAsUpdatePlayerTransform() == Other.GetAsUpdatePlayerTransform();
         default: return false;
@@ -353,6 +375,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FSeedMonstersArgs GetAsSeedMonsters(const FReducer& Reducer) {
         return Reducer.GetAsSeedMonsters();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer SendChat(const FSendChatArgs& Value) {
+        return FReducer::SendChat(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsSendChat(const FReducer& Reducer) { return Reducer.IsSendChat(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FSendChatArgs GetAsSendChat(const FReducer& Reducer) {
+        return Reducer.GetAsSendChat();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -782,6 +817,9 @@ public:
     void Initialize();
 
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
+    UChatMessageTable* ChatMessage;
+
+    UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
     UMonsterTable* Monster;
 
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
@@ -882,6 +920,20 @@ public:
     bool InvokeSeedMonsters(const FReducerEventContext& Context, const USeedMonstersReducer* Args);
     bool InvokeSeedMonstersWithArgs(const FReducerEventContext& Context, const FSeedMonstersArgs& Args);
 
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+        FSendChatHandler,
+        const FReducerEventContext&, Context,
+        const FString&, Text
+    );
+    UPROPERTY(BlueprintAssignable, Category="SpacetimeDB")
+    FSendChatHandler OnSendChat;
+
+    UFUNCTION(BlueprintCallable, Category="SpacetimeDB")
+    void SendChat(const FString& Text);
+
+    bool InvokeSendChat(const FReducerEventContext& Context, const USendChatReducer* Args);
+    bool InvokeSendChatWithArgs(const FReducerEventContext& Context, const FSendChatArgs& Args);
+
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(
         FUpdatePlayerTransformHandler,
         const FReducerEventContext&, Context,
@@ -931,10 +983,29 @@ private:
 };
 
 // QueryBuilder types
+struct THEGOLDENAGE_API FChatMessageCols;
+struct THEGOLDENAGE_API FChatMessageIxCols;
 struct THEGOLDENAGE_API FMonsterCols;
 struct THEGOLDENAGE_API FMonsterIxCols;
 struct THEGOLDENAGE_API FPlayerCols;
 struct THEGOLDENAGE_API FPlayerIxCols;
+
+struct THEGOLDENAGE_API FChatMessageCols
+{
+    explicit FChatMessageCols(const char* TableName)
+        : Sender(TableName, "sender"), Text(TableName, "text"), SentAt(TableName, "sent_at") {}
+
+    ::SpacetimeDB::query_builder::Col<FChatMessageType, FString> Sender;
+    ::SpacetimeDB::query_builder::Col<FChatMessageType, FString> Text;
+    ::SpacetimeDB::query_builder::Col<FChatMessageType, FSpacetimeDBTimestamp> SentAt;
+};
+
+struct THEGOLDENAGE_API FChatMessageIxCols
+{
+    explicit FChatMessageIxCols(const char* TableName)
+ {}
+
+};
 
 struct THEGOLDENAGE_API FMonsterCols
 {
@@ -1003,6 +1074,7 @@ namespace SpacetimeDB::query_builder
 
 struct THEGOLDENAGE_API FFrom
 {
+    [[nodiscard]] ::SpacetimeDB::query_builder::Table<FChatMessageType, FChatMessageCols, FChatMessageIxCols> ChatMessage() const { return ::SpacetimeDB::query_builder::Table<FChatMessageType, FChatMessageCols, FChatMessageIxCols>("chat_message", FChatMessageCols("chat_message"), FChatMessageIxCols("chat_message")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FMonsterType, FMonsterCols, FMonsterIxCols> Monster() const { return ::SpacetimeDB::query_builder::Table<FMonsterType, FMonsterCols, FMonsterIxCols>("monster", FMonsterCols("monster"), FMonsterIxCols("monster")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FPlayerType, FPlayerCols, FPlayerIxCols> Player() const { return ::SpacetimeDB::query_builder::Table<FPlayerType, FPlayerCols, FPlayerIxCols>("player", FPlayerCols("player"), FPlayerIxCols("player")); }
 };
@@ -1014,6 +1086,7 @@ struct THEGOLDENAGE_API FQueryBuilder
     static TArray<FString> AllTablesSqlQueries()
     {
         TArray<FString> Sql;
+        Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.ChatMessage().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.Monster().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.Player().into_sql().c_str())));
         return Sql;
@@ -1034,6 +1107,18 @@ struct THEGOLDENAGE_API FBlueprintQuery
 
 USTRUCT(BlueprintType)
 struct THEGOLDENAGE_API FBlueprintPredicate
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString Sql;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString ResultSourceName;
+};
+
+USTRUCT(BlueprintType)
+struct THEGOLDENAGE_API FChatMessageQuery
 {
     GENERATED_BODY()
 
@@ -1206,6 +1291,62 @@ class THEGOLDENAGE_API UQueryBuilderBlueprintLibrary : public UBlueprintFunction
     GENERATED_BODY()
 
 public:
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|ChatMessage", meta=(DisplayName="From ChatMessage"))
+    static FChatMessageQuery FromChatMessage()
+    {
+        FChatMessageQuery Query;
+        Query.Sql = FString(UTF8_TO_TCHAR(FQueryBuilder().From.ChatMessage().into_sql().c_str()));
+        Query.ResultSourceName = TEXT("chat_message");
+        return Query;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|ChatMessage", meta=(DisplayName="To Query", BlueprintAutocast))
+    static FBlueprintQuery Conv_ChatMessageQueryToBlueprintQuery(const FChatMessageQuery& Query)
+    {
+        FBlueprintQuery GenericQuery;
+        GenericQuery.Sql = Query.Sql;
+        GenericQuery.ResultSourceName = Query.ResultSourceName;
+        return GenericQuery;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|ChatMessage|Columns", meta=(DisplayName="ChatMessage Sender"))
+    static FBlueprintStringColumn ChatMessageSender(const FChatMessageQuery& Query)
+    {
+        FBlueprintStringColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("chat_message") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("sender");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|ChatMessage|Columns", meta=(DisplayName="ChatMessage Text"))
+    static FBlueprintStringColumn ChatMessageText(const FChatMessageQuery& Query)
+    {
+        FBlueprintStringColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("chat_message") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("text");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|ChatMessage|Columns", meta=(DisplayName="ChatMessage SentAt"))
+    static FBlueprintTimestampColumn ChatMessageSentAt(const FChatMessageQuery& Query)
+    {
+        FBlueprintTimestampColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("chat_message") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("sent_at");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|ChatMessage", meta=(DisplayName="ChatMessage Where"))
+    static FChatMessageQuery ChatMessageWhere(FChatMessageQuery Query, const FBlueprintPredicate& Predicate)
+    {
+        if (Query.ResultSourceName != Predicate.ResultSourceName || Predicate.Sql.IsEmpty())
+        {
+            return Query;
+        }
+        Query.Sql = AppendPredicate(Query.Sql, Predicate.Sql);
+        return Query;
+    }
 
     UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|Monster", meta=(DisplayName="From Monster"))
     static FMonsterQuery FromMonster()
@@ -1785,6 +1926,8 @@ public:
 
     UFUNCTION(BlueprintCallable, Category="SpacetimeDB", meta=(DisplayName="AddQuery", ScriptName="AddQuery"))
     USubscriptionBuilder* AddBlueprintQuery(const FBlueprintQuery& Query);
+
+    USubscriptionBuilder* AddChatMessageQuery(const FChatMessageQuery& Query);
 
     USubscriptionBuilder* AddMonsterQuery(const FMonsterQuery& Query);
 

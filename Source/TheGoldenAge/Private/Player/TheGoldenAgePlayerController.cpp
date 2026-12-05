@@ -4,7 +4,12 @@
 
 #include "Character/TheGoldenAgePlayerCharacter.h"
 #include "Spacetime/TheGoldenAgeMonsterSync.h"
+#include "Spacetime/TheGoldenAgePlayerSync.h"
+#include "UI/TheGoldenAgeChatWidget.h"
 #include "EnhancedInputSubsystems.h"
+#include "InputAction.h"
+#include "InputActionValue.h"
+#include "InputCoreTypes.h"
 #include "InputMappingContext.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -105,12 +110,60 @@ void ATheGoldenAgePlayerController::AddDefaultMappingContext()
 		return;
 	}
 
+	UInputAction* ChatAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_Chat.IA_Chat"));
+	bool bChatEnterMapped = false;
+	if (ChatAction)
+	{
+		for (const FEnhancedActionKeyMapping& Mapping : DefaultMappingContext->GetMappings())
+		{
+			if (Mapping.Action == ChatAction && Mapping.Key == EKeys::Enter)
+			{
+				bChatEnterMapped = true;
+				break;
+			}
+		}
+
+		if (!bChatEnterMapped)
+		{
+			DefaultMappingContext->MapKey(ChatAction, EKeys::Enter);
+		}
+	}
+
 	if (ULocalPlayer* LocalPlayer = GetLocalPlayer())
 	{
 		if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem =
 			ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LocalPlayer))
 		{
 			InputSubsystem->AddMappingContext(DefaultMappingContext, DefaultMappingContextPriority);
+			InputSubsystem->RequestRebuildControlMappings();
 		}
 	}
+}
+
+bool ATheGoldenAgePlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+	const bool bHandled = Super::InputKey(Params);
+	if (Params.Key == EKeys::Enter && Params.Event == IE_Pressed)
+	{
+		const UTheGoldenAgeChatWidget* ChatWidget = nullptr;
+		if (const UWorld* World = GetWorld())
+		{
+			if (const UTheGoldenAgePlayerSync* Sync = World->GetSubsystem<UTheGoldenAgePlayerSync>())
+			{
+				ChatWidget = Sync->GetChatWidget();
+			}
+		}
+
+		if (ChatWidget && ChatWidget->IsChatFocused())
+		{
+			return bHandled;
+		}
+
+		if (ATheGoldenAgePlayerCharacter* PlayerCharacter = Cast<ATheGoldenAgePlayerCharacter>(GetPawn()))
+		{
+			PlayerCharacter->Chat(FInputActionValue(true));
+		}
+	}
+
+	return bHandled;
 }

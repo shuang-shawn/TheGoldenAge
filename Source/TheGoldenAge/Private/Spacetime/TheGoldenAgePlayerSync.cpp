@@ -7,7 +7,9 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "ModuleBindings/Tables/ChatMessageTable.g.h"
 #include "ModuleBindings/Tables/PlayerTable.g.h"
+#include "UI/TheGoldenAgeChatWidget.h"
 #include "UI/TheGoldenAgeLoginWidget.h"
 #include "UI/TheGoldenAgePlayMenuWidget.h"
 #include "Components/CapsuleComponent.h"
@@ -25,6 +27,7 @@ namespace
 constexpr float SpawnTransformEpsilon = 1.f;
 constexpr int32 LoginViewportZOrder = 100;
 constexpr int32 PlayMenuViewportZOrder = 80;
+constexpr int32 ChatViewportZOrder = 10;
 constexpr float SpawnClearanceRingStepCm = 55.f;
 constexpr int32 SpawnClearanceAnglesPerRing = 12;
 constexpr int32 SpawnClearanceMaxRings = 10;
@@ -349,6 +352,46 @@ void UTheGoldenAgePlayerSync::ShowLoginWidget()
 	}
 }
 
+void UTheGoldenAgePlayerSync::ShowChatWidget()
+{
+	UWorld* World = GetWorld();
+	if (!World || !bLoggedIn || ChatWidget)
+	{
+		return;
+	}
+
+	APlayerController* Controller = World->GetFirstPlayerController();
+	if (!Controller)
+	{
+		return;
+	}
+
+	TSubclassOf<UTheGoldenAgeChatWidget> WidgetClass = UTheGoldenAgeChatWidget::StaticClass();
+	static const TCHAR* ChatWidgetPath = TEXT("/Game/_Main/Chat/WB_ChatBox.WB_ChatBox_C");
+	if (UClass* LoadedClass = LoadClass<UTheGoldenAgeChatWidget>(nullptr, ChatWidgetPath))
+	{
+		WidgetClass = LoadedClass;
+	}
+
+	ChatWidget = CreateWidget<UTheGoldenAgeChatWidget>(Controller, WidgetClass);
+	if (!ChatWidget)
+	{
+		return;
+	}
+
+	ChatWidget->AddToViewport(ChatViewportZOrder);
+	ChatWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+}
+
+void UTheGoldenAgePlayerSync::DismissChatWidget()
+{
+	if (ChatWidget)
+	{
+		ChatWidget->RemoveFromParent();
+		ChatWidget = nullptr;
+	}
+}
+
 void UTheGoldenAgePlayerSync::DismissLoginWidget()
 {
 	UWorld* World = GetWorld();
@@ -488,6 +531,15 @@ void UTheGoldenAgePlayerSync::Disconnect()
 			Conn->Db->Monster->OnUpdate.RemoveDynamic(Monsters, &UTheGoldenAgeMonsterSync::HandleMonsterUpdate);
 			Conn->Db->Monster->OnDelete.RemoveDynamic(Monsters, &UTheGoldenAgeMonsterSync::HandleMonsterDelete);
 		}
+		if (Conn->Db && Conn->Db->Player)
+		{
+			Conn->Db->Player->OnInsert.RemoveDynamic(this, &UTheGoldenAgePlayerSync::HandlePlayerInsert);
+			Conn->Db->Player->OnUpdate.RemoveDynamic(this, &UTheGoldenAgePlayerSync::HandlePlayerUpdate);
+		}
+		if (Conn->Db && Conn->Db->ChatMessage)
+		{
+			Conn->Db->ChatMessage->OnInsert.RemoveDynamic(this, &UTheGoldenAgePlayerSync::HandleChatMessageInsert);
+		}
 	}
 
 	if (Monsters)
@@ -516,6 +568,7 @@ void UTheGoldenAgePlayerSync::Disconnect()
 	PendingUsername.Reset();
 	PendingPassword.Reset();
 	TimeSinceSync = 0.f;
+	DismissChatWidget();
 }
 
 void UTheGoldenAgePlayerSync::HandleConnect(UDbConnection* InConn, FSpacetimeDBIdentity Identity, const FString& Token)
@@ -536,6 +589,10 @@ void UTheGoldenAgePlayerSync::HandleConnect(UDbConnection* InConn, FSpacetimeDBI
 	InConn->SetAutoTicking(true);
 	InConn->Db->Player->OnInsert.AddDynamic(this, &UTheGoldenAgePlayerSync::HandlePlayerInsert);
 	InConn->Db->Player->OnUpdate.AddDynamic(this, &UTheGoldenAgePlayerSync::HandlePlayerUpdate);
+	if (InConn->Db->ChatMessage)
+	{
+		InConn->Db->ChatMessage->OnInsert.AddDynamic(this, &UTheGoldenAgePlayerSync::HandleChatMessageInsert);
+	}
 
 	InConn->Reducers->OnLogin.AddDynamic(this, &UTheGoldenAgePlayerSync::HandleLoginReducer);
 	InConn->OnUnhandledReducerError.AddDynamic(this, &UTheGoldenAgePlayerSync::HandleReducerError);
@@ -589,6 +646,7 @@ void UTheGoldenAgePlayerSync::HandleDisconnect(UDbConnection* InConn, const FStr
 	LastConnectionError = Error;
 
 	ReleaseLocalPossession();
+	DismissChatWidget();
 
 	if (UTheGoldenAgeMonsterSync* Monsters = GetWorld()->GetSubsystem<UTheGoldenAgeMonsterSync>())
 	{
@@ -800,6 +858,7 @@ void UTheGoldenAgePlayerSync::HandleLoginReducer(
 	}
 
 	DismissLoginWidget();
+	ShowChatWidget();
 	TimeSinceSync = SyncIntervalSeconds;
 
 	if (bNeedsInitialPublish)
@@ -850,6 +909,31 @@ void UTheGoldenAgePlayerSync::HandlePlayerUpdate(const FEventContext& Context, c
 	(void)Context;
 	(void)OldRow;
 	ApplyPlayerRow(NewRow);
+}
+
+void UTheGoldenAgePlayerSync::HandleChatMessageInsert(const FEventContext& Context, const FChatMessageType& NewRow)
+{
+	(void)Context;
+	if (ChatWidget)
+	{
+		ChatWidget->AppendChatMessage(NewRow.Sender, NewRow.Text);
+	}
+}
+
+void UTheGoldenAgePlayerSync::SendChatMessage(const FString& Text)
+{
+	if (!Conn || !Conn->Reducers || !bLoggedIn)
+	{
+		return;
+	}
+
+	const FString Trimmed = Text.TrimStartAndEnd();
+	if (Trimmed.IsEmpty())
+	{
+		return;
+	}
+
+	Conn->Reducers->SendChat(Trimmed);
 }
 
 void UTheGoldenAgePlayerSync::RequestLocalDamage(float Amount)
@@ -1016,18 +1100,11 @@ void UTheGoldenAgePlayerSync::ConfigurePawnPresence(APawn* Pawn, bool bLocallyCo
 		}
 	}
 
-	if (UWorld* World = GetWorld())
+	if (bLocallyControlled)
 	{
-		if (APlayerController* Controller = World->GetFirstPlayerController())
+		if (APlayerController* Controller = Cast<APlayerController>(Pawn->GetController()))
 		{
-			if (bLocallyControlled)
-			{
-				Pawn->EnableInput(Controller);
-			}
-			else
-			{
-				Pawn->DisableInput(Controller);
-			}
+			Pawn->EnableInput(Controller);
 		}
 	}
 }

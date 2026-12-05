@@ -2,11 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "ModuleBindings/SpacetimeDBClient.g.h"
+#include "ModuleBindings/Types/ChatMessageType.g.h"
 #include "Player/TheGoldenAgePlayerRole.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "TheGoldenAgePlayerSync.generated.h"
 
 class APawn;
+class UTheGoldenAgeChatWidget;
 class UTheGoldenAgeLoginWidget;
 class UTheGoldenAgePlayMenuWidget;
 
@@ -44,6 +46,11 @@ public:
 	/** Pushes transform and attack presentation to the server immediately (e.g. attack start/end). */
 	void RequestLocalTransformPublish();
 
+	/** Sends trimmed chat text through the send_chat reducer. */
+	void SendChatMessage(const FString& Text);
+
+	UTheGoldenAgeChatWidget* GetChatWidget() const { return ChatWidget; }
+
 private:
 	void Connect();
 	void Disconnect();
@@ -70,6 +77,8 @@ private:
 	void DismissPlayMenu();
 	void ShowLoginWidget();
 	void DismissLoginWidget();
+	void ShowChatWidget();
+	void DismissChatWidget();
 	void SetGameplayInputBlocked(bool bBlocked);
 
 	UFUNCTION()
@@ -112,6 +121,9 @@ private:
 	UFUNCTION()
 	void HandlePlayerUpdate(const FEventContext& Context, const FPlayerType& OldRow, const FPlayerType& NewRow);
 
+	UFUNCTION()
+	void HandleChatMessageInsert(const FEventContext& Context, const FChatMessageType& NewRow);
+
 	UPROPERTY()
 	TObjectPtr<UDbConnection> Conn;
 
@@ -120,6 +132,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTheGoldenAgePlayMenuWidget> PlayMenuWidget;
+
+	UPROPERTY()
+	TObjectPtr<UTheGoldenAgeChatWidget> ChatWidget;
 
 	FSpacetimeDBIdentity LocalIdentity;
 	FSpacetimeDBIdentity LocalPlayerIdentity;
