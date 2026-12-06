@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "UI/TheGoldenAgeChestUnlockWidget.h"
+#include "UI/TheGoldenAgeChestTimerWidget.h"
 #include "TheGoldenAgeLootChest.generated.h"
 
 class UBoxComponent;
@@ -76,6 +77,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chest")
 	TObjectPtr<UWidgetComponent> UnlockWidget;
 
+	/** Red flair ring on the unlock player's screen-right of the chest. Visible only while this client is solving. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chest")
+	TObjectPtr<UWidgetComponent> TimerWidget;
+
 private:
 	void ApplySettings();
 	void ApplyOutlineMaterialParams(const class UTheGoldenAgeMiniGameSettings* Settings);
@@ -83,6 +88,7 @@ private:
 	const struct FTheGoldenAgeChestRarityConfig& GetActiveRarityConfig() const;
 	const class UTheGoldenAgeMiniGameSettings* GetSettings() const;
 	void UpdateWidgetPresentation();
+	void PlaceTimerBesideChest();
 	void GenerateSequence();
 	void EndMinigame(bool bSucceeded);
 	void PlayChestSound(USoundBase* Sound, float Volume) const;
@@ -99,6 +105,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTheGoldenAgeChestUnlockWidget> UnlockWidgetInstance;
+
+	UPROPERTY()
+	TObjectPtr<UTheGoldenAgeChestTimerWidget> TimerWidgetInstance;
 
 	UPROPERTY()
 	TWeakObjectPtr<ATheGoldenAgePlayerCharacter> ActivePlayer;

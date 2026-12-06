@@ -3,18 +3,14 @@
 #include "UI/TheGoldenAgeChestUnlockWidget.h"
 
 #include "Blueprint/WidgetTree.h"
-#include "Brushes/SlateColorBrush.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
-#include "Components/ProgressBar.h"
-#include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Texture2D.h"
 #include "Fonts/SlateFontInfo.h"
-#include "Styling/SlateTypes.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace TheGoldenAgeChestUnlock
@@ -93,14 +89,9 @@ void UTheGoldenAgeChestUnlockWidget::SetPromptVisible(bool bVisible)
 
 void UTheGoldenAgeChestUnlockWidget::SetMinigameVisible(bool bVisible)
 {
-	const ESlateVisibility Vis = bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed;
 	if (ArrowGrid)
 	{
-		ArrowGrid->SetVisibility(Vis);
-	}
-	if (TimerBarHost)
-	{
-		TimerBarHost->SetVisibility(Vis);
+		ArrowGrid->SetVisibility(bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
 }
 
@@ -144,20 +135,6 @@ void UTheGoldenAgeChestUnlockWidget::SetSolvedCount(int32 Count)
 {
 	SolvedArrowCount = FMath::Clamp(Count, 0, DisplayedDirections.Num());
 	RefreshArrowStyles();
-}
-
-void UTheGoldenAgeChestUnlockWidget::SetTimeRemaining(float SecondsRemaining, float DurationSeconds)
-{
-	if (!TimerBar)
-	{
-		return;
-	}
-
-	const float Percent = DurationSeconds > 0.f
-		? FMath::Clamp(SecondsRemaining / DurationSeconds, 0.f, 1.f)
-		: 0.f;
-	TimerBar->SetPercent(Percent);
-	TimerBar->SetFillColorAndOpacity(FLinearColor(0.15f, 0.85f, 0.25f, 1.f));
 }
 
 TSharedRef<SWidget> UTheGoldenAgeChestUnlockWidget::RebuildWidget()
@@ -229,29 +206,6 @@ void UTheGoldenAgeChestUnlockWidget::BuildLayout()
 			ArrowIcons.Add(Icon);
 		}
 	}
-
-	TimerBarHost = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("TimerBarHost"));
-	TimerBarHost->SetWidthOverride(580.f);
-	TimerBarHost->SetHeightOverride(14.f);
-	TimerBarHost->SetVisibility(ESlateVisibility::Collapsed);
-
-	TimerBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), TEXT("TimerBar"));
-	FSlateBrush BackgroundBrush = FSlateColorBrush(FLinearColor(0.02f, 0.02f, 0.02f, 0.85f));
-	FSlateBrush FillBrush = FSlateColorBrush(FLinearColor::White);
-	BackgroundBrush.ImageSize = FVector2f(32.f, 8.f);
-	FillBrush.ImageSize = FVector2f(32.f, 8.f);
-	FProgressBarStyle Style = TimerBar->GetWidgetStyle();
-	Style.SetBackgroundImage(BackgroundBrush);
-	Style.SetFillImage(FillBrush);
-	Style.SetMarqueeImage(FillBrush);
-	TimerBar->SetWidgetStyle(Style);
-	TimerBar->SetPercent(1.f);
-	TimerBar->SetFillColorAndOpacity(FLinearColor(0.15f, 0.85f, 0.25f, 1.f));
-	TimerBarHost->SetContent(TimerBar);
-
-	UVerticalBoxSlot* TimerSlot = RootBox->AddChildToVerticalBox(TimerBarHost);
-	TimerSlot->SetPadding(FMargin(4.f, 4.f));
-	TimerSlot->SetHorizontalAlignment(HAlign_Center);
 }
 
 void UTheGoldenAgeChestUnlockWidget::RefreshArrowStyles()

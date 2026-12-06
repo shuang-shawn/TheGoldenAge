@@ -8,8 +8,6 @@
 
 class UHorizontalBox;
 class UImage;
-class UProgressBar;
-class USizeBox;
 class UTextBlock;
 class UTexture2D;
 class UVerticalBox;
@@ -23,7 +21,7 @@ enum class ETheGoldenAgeChestArrowDirection : uint8
 	Right
 };
 
-/** World-space chest prompt and unlock sequence (direction icons above the timer). */
+/** Screen-space chest prompt and unlock sequence. The timer ring is a separate widget. */
 UCLASS()
 class THEGOLDENAGE_API UTheGoldenAgeChestUnlockWidget : public UUserWidget
 {
@@ -36,7 +34,6 @@ public:
 	void SetMinigameVisible(bool bVisible);
 	void SetSequence(const TArray<ETheGoldenAgeChestArrowDirection>& Directions);
 	void SetSolvedCount(int32 Count);
-	void SetTimeRemaining(float SecondsRemaining, float DurationSeconds);
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
@@ -58,12 +55,6 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UHorizontalBox>> ArrowRows;
-
-	UPROPERTY()
-	TObjectPtr<USizeBox> TimerBarHost;
-
-	UPROPERTY()
-	TObjectPtr<UProgressBar> TimerBar;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UImage>> ArrowIcons;

@@ -5,6 +5,7 @@
 #include "Character/TheGoldenAgePlayerCharacter.h"
 #include "Spacetime/TheGoldenAgeLootChestSync.h"
 #include "Spacetime/TheGoldenAgePlayerSync.h"
+#include "UI/TheGoldenAgeChestTimerWidget.h"
 #include "UI/TheGoldenAgeChestUnlockWidget.h"
 #include "UI/TheGoldenAgeMiniGameSettings.h"
 
@@ -16,6 +17,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/WidgetComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "CollisionQueryParams.h"
@@ -135,6 +137,16 @@ ATheGoldenAgeLootChest::ATheGoldenAgeLootChest()
 	UnlockWidget->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	UnlockWidget->SetGenerateOverlapEvents(false);
 
+	TimerWidget = CreateDefaultSubobject<UWidgetComponent>(TEXT("TimerWidget"));
+	TimerWidget->SetupAttachment(SceneRoot);
+	TimerWidget->SetWidgetSpace(EWidgetSpace::Screen);
+	TimerWidget->SetWidgetClass(UTheGoldenAgeChestTimerWidget::StaticClass());
+	TimerWidget->SetDrawSize(FVector2D(80.f, 80.f));
+	TimerWidget->SetPivot(FVector2D(0.5f, 0.5f));
+	TimerWidget->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	TimerWidget->SetGenerateOverlapEvents(false);
+	TimerWidget->SetHiddenInGame(true);
+
 	bReplicates = false;
 }
 
@@ -161,6 +173,21 @@ void ATheGoldenAgeLootChest::BeginPlay()
 			}
 		}
 	}
+
+	if (TimerWidget)
+	{
+		TimerWidgetInstance = Cast<UTheGoldenAgeChestTimerWidget>(TimerWidget->GetUserWidgetObject());
+		if (!TimerWidgetInstance)
+		{
+			TimerWidgetInstance = CreateWidget<UTheGoldenAgeChestTimerWidget>(GetWorld(), UTheGoldenAgeChestTimerWidget::StaticClass());
+			if (TimerWidgetInstance)
+			{
+				TimerWidget->SetWidget(TimerWidgetInstance);
+			}
+		}
+	}
+
+	PlaceTimerBesideChest();
 
 	if (InteractionBounds)
 	{
@@ -195,11 +222,12 @@ void ATheGoldenAgeLootChest::Tick(float DeltaSeconds)
 		}
 		else
 		{
+			PlaceTimerBesideChest();
 			TimeRemaining -= DeltaSeconds;
-			if (UnlockWidgetInstance)
+			if (TimerWidgetInstance)
 			{
 				const float Duration = GetActiveRarityConfig().DurationSeconds;
-				UnlockWidgetInstance->SetTimeRemaining(TimeRemaining, Duration);
+				TimerWidgetInstance->SetTimeRemaining(TimeRemaining, Duration);
 			}
 
 			if (TimeRemaining <= 0.f)
@@ -264,7 +292,12 @@ bool ATheGoldenAgeLootChest::TryStartMinigame(ATheGoldenAgePlayerCharacter* Play
 		UnlockWidgetInstance->SetMinigameVisible(true);
 		UnlockWidgetInstance->SetSequence(CurrentSequence);
 		UnlockWidgetInstance->SetSolvedCount(0);
-		UnlockWidgetInstance->SetTimeRemaining(TimeRemaining, TimeRemaining);
+	}
+
+	PlaceTimerBesideChest();
+	if (TimerWidgetInstance)
+	{
+		TimerWidgetInstance->SetTimeRemaining(TimeRemaining, TimeRemaining);
 	}
 
 	Player->NotifyChestMinigameStarted(this);
@@ -633,6 +666,8 @@ void ATheGoldenAgeLootChest::ApplySettings()
 		ApplyChestStencil();
 	}
 
+	PlaceTimerBesideChest();
+
 	if (const UWorld* World = GetWorld(); World && World->IsGameWorld())
 	{
 		ApplyOutlineMaterialParams(Settings);
@@ -797,6 +832,10 @@ void ATheGoldenAgeLootChest::SetVisibleToLocalViewer(bool bVisible)
 		{
 			UnlockWidget->SetHiddenInGame(true);
 		}
+		if (TimerWidget)
+		{
+			TimerWidget->SetHiddenInGame(true);
+		}
 		if (UnlockWidgetInstance)
 		{
 			UnlockWidgetInstance->SetPromptVisible(false);
@@ -809,16 +848,72 @@ void ATheGoldenAgeLootChest::SetVisibleToLocalViewer(bool bVisible)
 	}
 }
 
+void ATheGoldenAgeLootChest::PlaceTimerBesideChest()
+{
+	if (!TimerWidget || !ChestMesh)
+	{
+		return;
+	}
+
+	const ATheGoldenAgePlayerCharacter* Viewer = ActivePlayer.Get();
+	if (!Viewer)
+	{
+		Viewer = GetLocalPlayer();
+	}
+	if (!Viewer)
+	{
+		return;
+	}
+
+	FVector ViewLocation;
+	FRotator ViewRotation;
+	if (const APlayerController* PlayerController = Cast<APlayerController>(Viewer->GetController()))
+	{
+		PlayerController->GetPlayerViewPoint(ViewLocation, ViewRotation);
+	}
+	else
+	{
+		Viewer->GetActorEyesViewPoint(ViewLocation, ViewRotation);
+	}
+	(void)ViewLocation;
+
+	FVector ScreenRight = FRotationMatrix(ViewRotation).GetUnitAxis(EAxis::Y);
+	ScreenRight.Z = 0.f;
+	if (!ScreenRight.Normalize())
+	{
+		return;
+	}
+
+	const USkeletalMesh* Mesh = ChestMesh->GetSkeletalMeshAsset();
+	if (!Mesh)
+	{
+		return;
+	}
+
+	const FBoxSphereBounds WorldBounds = Mesh->GetBounds().TransformBy(ChestMesh->GetComponentTransform());
+	const FVector Extent = WorldBounds.BoxExtent;
+	const float Reach = FMath::Abs(ScreenRight.X) * Extent.X + FMath::Abs(ScreenRight.Y) * Extent.Y;
+	TimerWidget->SetWorldLocation(WorldBounds.Origin + ScreenRight * (Reach + 60.f));
+}
+
 void ATheGoldenAgeLootChest::UpdateWidgetPresentation()
 {
 	if (!UnlockWidget)
 	{
+		if (TimerWidget)
+		{
+			TimerWidget->SetHiddenInGame(true);
+		}
 		return;
 	}
 
 	if (!bVisibleToLocalViewer || bIsOpen)
 	{
 		UnlockWidget->SetHiddenInGame(true);
+		if (TimerWidget)
+		{
+			TimerWidget->SetHiddenInGame(true);
+		}
 		if (UnlockWidgetInstance)
 		{
 			UnlockWidgetInstance->SetPromptVisible(false);
@@ -833,6 +928,10 @@ void ATheGoldenAgeLootChest::UpdateWidgetPresentation()
 	const bool bShowPrompt = CanPlayerUnlock(LocalPawn) && bLocalInRange && !bMinigameActive && !bIsOpen && !bOccupied && !bSuppressUnlockPrompt;
 
 	UnlockWidget->SetHiddenInGame(!(bShowPrompt || bMinigameActive));
+	if (TimerWidget)
+	{
+		TimerWidget->SetHiddenInGame(!bMinigameActive);
+	}
 
 	if (UnlockWidgetInstance)
 	{
