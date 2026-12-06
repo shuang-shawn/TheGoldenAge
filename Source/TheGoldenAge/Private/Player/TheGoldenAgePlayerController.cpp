@@ -7,7 +7,6 @@
 #include "Spacetime/TheGoldenAgePlayerSync.h"
 #include "UI/TheGoldenAgeChatWidget.h"
 #include "EnhancedInputSubsystems.h"
-#include "Engine/Engine.h"
 #include "InputAction.h"
 #include "InputActionValue.h"
 #include "InputCoreTypes.h"
@@ -146,27 +145,6 @@ void ATheGoldenAgePlayerController::AddDefaultMappingContext()
 			InputSubsystem->AddMappingContext(DefaultMappingContext, DefaultMappingContextPriority);
 			InputSubsystem->RequestRebuildControlMappings();
 		}
-	}
-
-	bool bCommWheelMapped = false;
-	for (const FEnhancedActionKeyMapping& Mapping : DefaultMappingContext->GetMappings())
-	{
-		const UInputAction* Action = Mapping.Action.Get();
-		if (Action && Action->GetName().Contains(TEXT("CommWheel")) && Mapping.Key == EKeys::LeftAlt)
-		{
-			bCommWheelMapped = true;
-			break;
-		}
-	}
-
-	const FString MapLine = FString::Printf(
-		TEXT("[Comm] IMC_Default LeftAlt=%d mappings=%d"),
-		bCommWheelMapped ? 1 : 0,
-		DefaultMappingContext->GetMappings().Num());
-	UE_LOG(LogTemp, Log, TEXT("%s"), *MapLine);
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(-1, 8.f, FColor::Yellow, MapLine);
 	}
 }
 

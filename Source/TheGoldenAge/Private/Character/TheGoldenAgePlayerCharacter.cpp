@@ -14,7 +14,6 @@
 #include "UI/TheGoldenAgeHealthBarWidget.h"
 
 #include "Camera/CameraComponent.h"
-#include "Engine/Engine.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Animation/AnimClassInterface.h"
@@ -321,11 +320,6 @@ void ATheGoldenAgePlayerCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 			EnhancedInput->BindAction(CommWheelAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::CommWheelStarted);
 			EnhancedInput->BindAction(CommWheelAction, ETriggerEvent::Completed, this, &ATheGoldenAgePlayerCharacter::CommWheelCompleted);
 			EnhancedInput->BindAction(CommWheelAction, ETriggerEvent::Canceled, this, &ATheGoldenAgePlayerCharacter::CommWheelCompleted);
-			PrintCommWheelLine(FString::Printf(TEXT("bound IA_CommWheel on %s"), *GetName()));
-		}
-		else
-		{
-			PrintCommWheelLine(TEXT("IA_CommWheel asset missing; bind skipped"));
 		}
 	}
 }
@@ -383,16 +377,8 @@ void ATheGoldenAgePlayerCharacter::Chat(const FInputActionValue& /*Value*/)
 
 void ATheGoldenAgePlayerCharacter::CommWheelStarted(const FInputActionValue& /*Value*/)
 {
-	PrintCommWheelLine(FString::Printf(
-		TEXT("Alt down local=%d dead=%d chat=%d open=%s"),
-		IsLocallyControlled() ? 1 : 0,
-		IsDead() ? 1 : 0,
-		IsLocalChatBlockingInput() ? 1 : 0,
-		*GetName()));
-
 	if (!IsLocallyControlled() || IsDead() || IsLocalChatBlockingInput() || bCommWheelActive)
 	{
-		PrintCommWheelLine(TEXT("Alt down ignored"));
 		return;
 	}
 
@@ -415,7 +401,6 @@ void ATheGoldenAgePlayerCharacter::OpenCommWheel()
 	ATheGoldenAgePlayerController* GoldenAgePC = Cast<ATheGoldenAgePlayerController>(GetController());
 	if (!GoldenAgePC)
 	{
-		PrintCommWheelLine(FString::Printf(TEXT("open failed: controller is %s"), *GetNameSafe(GetController())));
 		return;
 	}
 
@@ -423,7 +408,6 @@ void ATheGoldenAgePlayerCharacter::OpenCommWheel()
 	float MouseY = 0.f;
 	if (!GoldenAgePC->GetMousePosition(MouseX, MouseY))
 	{
-		PrintCommWheelLine(TEXT("open failed: no mouse position"));
 		return;
 	}
 
@@ -442,7 +426,6 @@ void ATheGoldenAgePlayerCharacter::OpenCommWheel()
 	CommWheelWidget = CreateWidget<UTheGoldenAgeCommWheelWidget>(GoldenAgePC, UTheGoldenAgeCommWheelWidget::StaticClass());
 	if (!CommWheelWidget)
 	{
-		PrintCommWheelLine(TEXT("open failed: CreateWidget returned null"));
 		return;
 	}
 
@@ -454,7 +437,6 @@ void ATheGoldenAgePlayerCharacter::OpenCommWheel()
 	CommWheelWidget->SetAlignmentInViewport(FVector2D(0.5f, 0.5f));
 	CommWheelWidget->AddToViewport(200);
 	bCommWheelActive = true;
-	PrintCommWheelLine(FString::Printf(TEXT("wheel open at %.0f %.0f ground=%d"), MouseX, MouseY, bCommWheelHasGround ? 1 : 0));
 	UpdateCommWheelPresentation();
 }
 
@@ -518,10 +500,8 @@ void ATheGoldenAgePlayerCharacter::ApplyLocalCommWheelSelection(const FString& S
 		return;
 	}
 
-	const bool bIsCancel = SelectionText.Equals(UTheGoldenAgeCommWheelWidget::GetCancelText(), ESearchCase::IgnoreCase);
-	if (bIsCancel)
+	if (SelectionText.Equals(UTheGoldenAgeCommWheelWidget::GetCancelText(), ESearchCase::IgnoreCase))
 	{
-		PrintCommWheelLine(SelectionText);
 		return;
 	}
 
@@ -530,24 +510,6 @@ void ATheGoldenAgePlayerCharacter::ApplyLocalCommWheelSelection(const FString& S
 	if (Sync && Sync->IsLoggedIn())
 	{
 		Sync->SendCommPing(SelectionText, CommWheelGroundPoint, bCommWheelHasGround);
-		return;
-	}
-
-	PrintCommWheelLine(FString::Printf(
-		TEXT("%s ground %f %f %f"),
-		*SelectionText,
-		CommWheelGroundPoint.X,
-		CommWheelGroundPoint.Y,
-		CommWheelGroundPoint.Z));
-	UE_LOG(LogTemp, Warning, TEXT("[Comm] Not logged in; selection was not broadcast."));
-}
-
-void ATheGoldenAgePlayerCharacter::PrintCommWheelLine(const FString& Line) const
-{
-	UE_LOG(LogTemp, Log, TEXT("[Comm] %s"), *Line);
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(-1, 4.f, FColor::Cyan, FString::Printf(TEXT("[Comm] %s"), *Line));
 	}
 }
 

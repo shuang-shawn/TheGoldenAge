@@ -215,7 +215,6 @@ protected:
 	void OpenCommWheel();
 	void CloseCommWheelAndResolve();
 	void ApplyLocalCommWheelSelection(const FString& SelectionText);
-	void PrintCommWheelLine(const FString& Line) const;
 
 	UFUNCTION()
 	void HandleDied();

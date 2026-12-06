@@ -1,7 +1,5 @@
 #include "Spacetime/TheGoldenAgePlayerSync.h"
 
-#include "Engine/Engine.h"
-
 #include "Character/TheGoldenAgePlayerCharacter.h"
 #include "Game/TheGoldenAgeGameMode.h"
 #include "Spacetime/TheGoldenAgeMonsterSync.h"
@@ -968,9 +966,6 @@ void UTheGoldenAgePlayerSync::SendCommPing(const FString& Text, const FVector& G
 void UTheGoldenAgePlayerSync::HandleCommPingInsert(const FEventContext& Context, const FCommPingType& NewRow)
 {
 	(void)Context;
-	const FVector GroundLocation(NewRow.X, NewRow.Y, NewRow.Z);
-	PrintCommPingBroadcast(NewRow.Sender, NewRow.Text, GroundLocation, NewRow.HasGround);
-
 	if (!NewRow.HasGround)
 	{
 		return;
@@ -982,6 +977,7 @@ void UTheGoldenAgePlayerSync::HandleCommPingInsert(const FEventContext& Context,
 		return;
 	}
 
+	const FVector GroundLocation(NewRow.X, NewRow.Y, NewRow.Z);
 	const UTheGoldenAgeCommWheelSettings* CommSettings = UTheGoldenAgeCommWheelSettings::Get();
 	const float MarkerHeight = CommSettings ? CommSettings->MarkerHeightCm : 90.f;
 	const FVector MarkerLocation = GroundLocation + FVector(0.f, 0.f, MarkerHeight);
@@ -996,22 +992,6 @@ void UTheGoldenAgePlayerSync::HandleCommPingInsert(const FEventContext& Context,
 		Marker->ApplyPing(NewRow.Text);
 		const bool bSenderIsLocal = NewRow.Sender.Equals(GetLocalUsername(), ESearchCase::IgnoreCase);
 		Marker->PlayForLocalPlayer(NewRow.Text, GroundLocation, bSenderIsLocal);
-	}
-}
-
-void UTheGoldenAgePlayerSync::PrintCommPingBroadcast(
-	const FString& Sender,
-	const FString& Text,
-	const FVector& GroundLocation,
-	bool bHasGround)
-{
-	const FString Line = bHasGround
-		? FString::Printf(TEXT("%s: %s ground %f %f %f"), *Sender, *Text, GroundLocation.X, GroundLocation.Y, GroundLocation.Z)
-		: FString::Printf(TEXT("%s: %s"), *Sender, *Text);
-	UE_LOG(LogTemp, Log, TEXT("[Comm] %s"), *Line);
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(-1, 4.f, FColor::Cyan, FString::Printf(TEXT("[Comm] %s"), *Line));
 	}
 }
 

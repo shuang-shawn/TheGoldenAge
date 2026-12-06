@@ -84,7 +84,6 @@ private:
 	void ShowChatWidget();
 	void DismissChatWidget();
 	void SetGameplayInputBlocked(bool bBlocked);
-	static void PrintCommPingBroadcast(const FString& Sender, const FString& Text, const FVector& GroundLocation, bool bHasGround);
 
 	UFUNCTION()
 	void HandlePlayRequested();
