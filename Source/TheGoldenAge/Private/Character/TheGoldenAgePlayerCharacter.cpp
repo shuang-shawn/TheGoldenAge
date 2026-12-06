@@ -12,7 +12,7 @@
 #include "UI/TheGoldenAgeCommWheelSettings.h"
 #include "UI/TheGoldenAgeCommWheelWidget.h"
 #include "UI/TheGoldenAgeHealthBarWidget.h"
-#include "UI/TheGoldenAgeMiniGameIconWidget.h"
+#include "UI/TheGoldenAgeHeadStatusIconWidget.h"
 #include "World/TheGoldenAgeLootChest.h"
 
 #include "Camera/CameraComponent.h"
@@ -169,17 +169,17 @@ ATheGoldenAgePlayerCharacter::ATheGoldenAgePlayerCharacter()
 	HealthBar->SetGenerateOverlapEvents(false);
 	HealthBar->SetCanEverAffectNavigation(false);
 
-	MiniGameIcon = CreateDefaultSubobject<UWidgetComponent>(TEXT("MiniGameIcon"));
-	MiniGameIcon->SetupAttachment(RootComponent);
-	MiniGameIcon->SetWidgetSpace(EWidgetSpace::Screen);
-	MiniGameIcon->SetWidgetClass(UTheGoldenAgeMiniGameIconWidget::StaticClass());
-	MiniGameIcon->SetDrawSize(FVector2D(64.f, 64.f));
-	MiniGameIcon->SetPivot(FVector2D(0.5f, 1.f));
-	MiniGameIcon->SetRelativeLocation(FVector(0.f, 0.f, 120.f));
-	MiniGameIcon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	MiniGameIcon->SetGenerateOverlapEvents(false);
-	MiniGameIcon->SetCanEverAffectNavigation(false);
-	MiniGameIcon->SetHiddenInGame(true);
+	HeadStatusIcon = CreateDefaultSubobject<UWidgetComponent>(TEXT("HeadStatusIcon"));
+	HeadStatusIcon->SetupAttachment(RootComponent);
+	HeadStatusIcon->SetWidgetSpace(EWidgetSpace::Screen);
+	HeadStatusIcon->SetWidgetClass(UTheGoldenAgeHeadStatusIconWidget::StaticClass());
+	HeadStatusIcon->SetDrawSize(FVector2D(64.f, 64.f));
+	HeadStatusIcon->SetPivot(FVector2D(0.5f, 1.f));
+	HeadStatusIcon->SetRelativeLocation(FVector(0.f, 0.f, 120.f));
+	HeadStatusIcon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HeadStatusIcon->SetGenerateOverlapEvents(false);
+	HeadStatusIcon->SetCanEverAffectNavigation(false);
+	HeadStatusIcon->SetHiddenInGame(true);
 
 	static ConstructorHelpers::FObjectFinder<UInputAction> MoveActionAsset(
 		TEXT("/Game/_Main/Input/IA_Move.IA_Move"));
@@ -1516,9 +1516,58 @@ void ATheGoldenAgePlayerCharacter::NotifyChestMinigameEnded(ATheGoldenAgeLootChe
 
 void ATheGoldenAgePlayerCharacter::SetChestSolverIconVisible(bool bVisible)
 {
-	if (MiniGameIcon)
+	bChestSolverIcon = bVisible;
+	RefreshHeadIcon();
+}
+
+void ATheGoldenAgePlayerCharacter::ApplyHeadStatus(bool bOnline, bool bTyping)
+{
+	bHeadPresenceKnown = true;
+	bHeadOnline = bOnline;
+	bHeadTyping = bOnline && bTyping;
+	RefreshHeadIcon();
+}
+
+void ATheGoldenAgePlayerCharacter::RefreshHeadIcon()
+{
+	if (!HeadStatusIcon)
 	{
-		MiniGameIcon->SetHiddenInGame(!bVisible);
+		return;
+	}
+
+	ETheGoldenAgeHeadStatus Status = ETheGoldenAgeHeadStatus::Hidden;
+	if (bHeadPresenceKnown && !bHeadOnline)
+	{
+		Status = ETheGoldenAgeHeadStatus::Sleep;
+	}
+	else if (bHeadTyping)
+	{
+		Status = ETheGoldenAgeHeadStatus::Typing;
+	}
+	else if (bChestSolverIcon)
+	{
+		Status = ETheGoldenAgeHeadStatus::MiniGame;
+	}
+
+	const bool bShow = Status != ETheGoldenAgeHeadStatus::Hidden;
+	HeadStatusIcon->SetHiddenInGame(!bShow);
+	if (!bShow && !HeadStatusIcon->GetWidget())
+	{
+		return;
+	}
+
+	if (!HeadStatusIcon->GetWidget())
+	{
+		HeadStatusIcon->InitWidget();
+	}
+
+	if (UTheGoldenAgeHeadStatusIconWidget* Widget = Cast<UTheGoldenAgeHeadStatusIconWidget>(HeadStatusIcon->GetWidget()))
+	{
+		Widget->SetStatus(Status);
+		if (bShow)
+		{
+			HeadStatusIcon->RequestRenderUpdate();
+		}
 	}
 }
 

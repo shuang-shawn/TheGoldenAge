@@ -41,9 +41,12 @@ struct THEGOLDENAGE_API FPlayerType
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpacetimeDB")
     bool IsAttacking = false;
 
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpacetimeDB")
+    bool IsTyping = false;
+
     FORCEINLINE bool operator==(const FPlayerType& Other) const
     {
-        return Name == Other.Name && Identity == Other.Identity && Position == Other.Position && Rotation == Other.Rotation && Online == Other.Online && UpdatedAt == Other.UpdatedAt && Role == Other.Role && Health == Other.Health && IsAttacking == Other.IsAttacking;
+        return Name == Other.Name && Identity == Other.Identity && Position == Other.Position && Rotation == Other.Rotation && Online == Other.Online && UpdatedAt == Other.UpdatedAt && Role == Other.Role && Health == Other.Health && IsAttacking == Other.IsAttacking && IsTyping == Other.IsTyping;
     }
 
     FORCEINLINE bool operator!=(const FPlayerType& Other) const
@@ -69,6 +72,7 @@ FORCEINLINE uint32 GetTypeHash(const FPlayerType& PlayerType)
     Hash = HashCombine(Hash, GetTypeHash(PlayerType.Role));
     Hash = HashCombine(Hash, GetTypeHash(PlayerType.Health));
     Hash = HashCombine(Hash, GetTypeHash(PlayerType.IsAttacking));
+    Hash = HashCombine(Hash, GetTypeHash(PlayerType.IsTyping));
     return Hash;
 }
 
@@ -76,5 +80,5 @@ namespace UE::SpacetimeDB
 {
     UE_SPACETIMEDB_ENABLE_TARRAY(FPlayerType);
 
-    UE_SPACETIMEDB_STRUCT(FPlayerType, Name, Identity, Position, Rotation, Online, UpdatedAt, Role, Health, IsAttacking);
+    UE_SPACETIMEDB_STRUCT(FPlayerType, Name, Identity, Position, Rotation, Online, UpdatedAt, Role, Health, IsAttacking, IsTyping);
 }

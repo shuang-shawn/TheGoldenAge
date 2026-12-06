@@ -628,6 +628,52 @@ bool URemoteReducers::InvokeSendCommPingWithArgs(const FReducerEventContext& Con
     return true;
 }
 
+void URemoteReducers::SetPlayerTyping(const bool IsTyping)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FSetPlayerTypingArgs ReducerArgs(IsTyping);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("set_player_typing"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SetPlayerTyping(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeSetPlayerTyping(const FReducerEventContext& Context, const USetPlayerTypingReducer* Args)
+{
+    if (!OnSetPlayerTyping.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SetPlayerTyping"));
+        }
+        return false;
+    }
+
+    OnSetPlayerTyping.Broadcast(Context, Args->IsTyping);
+    return true;
+}
+
+bool URemoteReducers::InvokeSetPlayerTypingWithArgs(const FReducerEventContext& Context, const FSetPlayerTypingArgs& Args)
+{
+    if (!OnSetPlayerTyping.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SetPlayerTyping"));
+        }
+        return false;
+    }
+
+    OnSetPlayerTyping.Broadcast(Context, Args.IsTyping);
+    return true;
+}
+
 void URemoteReducers::StartLootChest(const uint64 ChestId)
 {
     if (!Conn)
@@ -877,6 +923,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
     {
         FSendCommPingArgs Args = ReducerEvent.Reducer.GetAsSendCommPing();
         Reducers->InvokeSendCommPingWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("set_player_typing"))
+    {
+        FSetPlayerTypingArgs Args = ReducerEvent.Reducer.GetAsSetPlayerTyping();
+        Reducers->InvokeSetPlayerTypingWithArgs(Context, Args);
         return;
     }
     if (ReducerName == TEXT("start_loot_chest"))

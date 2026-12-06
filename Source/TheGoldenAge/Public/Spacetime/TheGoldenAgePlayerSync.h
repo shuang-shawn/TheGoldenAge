@@ -50,6 +50,9 @@ public:
 	/** Sends trimmed chat text through the send_chat reducer. */
 	void SendChatMessage(const FString& Text);
 
+	/** Publishes whether the local chat box is focused. Other clients read player.is_typing. */
+	void SetLocalPlayerTyping(bool bTyping);
+
 	/** Broadcasts a comm-wheel selection to all subscribed clients. */
 	void SendCommPing(const FString& Text, const FVector& GroundLocation, bool bHasGround);
 
@@ -153,6 +156,8 @@ private:
 	bool bLoginPending = false;
 	bool bAwaitingRoleChoice = false;
 	bool bLocalPossessionReady = false;
+	bool bLocalTypingDesired = false;
+	bool bHasPublishedTyping = false;
 	bool bPlayChosen = false;
 	bool bHasSpawnAnchor = false;
 	FString LocalUsername;

@@ -227,6 +227,13 @@ void UTheGoldenAgeChatWidget::ApplyChatInputOpen()
 	}
 	FocusChatInput();
 	ChatFocused = true;
+	if (UWorld* World = GetWorld())
+	{
+		if (UTheGoldenAgePlayerSync* Sync = World->GetSubsystem<UTheGoldenAgePlayerSync>())
+		{
+			Sync->SetLocalPlayerTyping(true);
+		}
+	}
 }
 
 void UTheGoldenAgeChatWidget::ApplyChatInputClosed()
@@ -247,6 +254,13 @@ void UTheGoldenAgeChatWidget::ApplyChatInputClosed()
 	ChatFocused = false;
 	IgnoreOpenUntilSeconds = FPlatformTime::Seconds() + 0.2;
 	RestoreGameplayControl();
+	if (UWorld* World = GetWorld())
+	{
+		if (UTheGoldenAgePlayerSync* Sync = World->GetSubsystem<UTheGoldenAgePlayerSync>())
+		{
+			Sync->SetLocalPlayerTyping(false);
+		}
+	}
 }
 
 void UTheGoldenAgeChatWidget::RequestFocusChat()

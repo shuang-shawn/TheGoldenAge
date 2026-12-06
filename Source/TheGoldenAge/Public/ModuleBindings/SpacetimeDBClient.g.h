@@ -24,6 +24,7 @@
 #include "ModuleBindings/Reducers/SeedMonsters.g.h"
 #include "ModuleBindings/Reducers/SendChat.g.h"
 #include "ModuleBindings/Reducers/SendCommPing.g.h"
+#include "ModuleBindings/Reducers/SetPlayerTyping.g.h"
 #include "ModuleBindings/Reducers/StartLootChest.g.h"
 #include "ModuleBindings/Reducers/UpdatePlayerTransform.g.h"
 #include "ModuleBindings/Types/ChatMessageType.g.h"
@@ -132,6 +133,7 @@ enum class EReducerTag : uint8
     SeedMonsters,
     SendChat,
     SendCommPing,
+    SetPlayerTyping,
     StartLootChest,
     UpdatePlayerTransform
 };
@@ -145,7 +147,7 @@ public:
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
     EReducerTag Tag = static_cast<EReducerTag>(0);
 
-    TVariant<FCancelLootChestArgs, FCompleteLootChestArgs, FDamageMonsterArgs, FDamagePlayerArgs, FEnsureMonsterTickArgs, FFailLootChestArgs, FLoginArgs, FMonsterAttackPlayerArgs, FSeedLootChestsArgs, FSeedMonstersArgs, FSendChatArgs, FSendCommPingArgs, FStartLootChestArgs, FUpdatePlayerTransformArgs> Data;
+    TVariant<FCancelLootChestArgs, FCompleteLootChestArgs, FDamageMonsterArgs, FDamagePlayerArgs, FEnsureMonsterTickArgs, FFailLootChestArgs, FLoginArgs, FMonsterAttackPlayerArgs, FSeedLootChestsArgs, FSeedMonstersArgs, FSendChatArgs, FSendCommPingArgs, FSetPlayerTypingArgs, FStartLootChestArgs, FUpdatePlayerTransformArgs> Data;
 
     // Optional metadata
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
@@ -345,6 +347,22 @@ public:
         return Data.Get<FSendCommPingArgs>();
     }
 
+    static FReducer SetPlayerTyping(const FSetPlayerTypingArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::SetPlayerTyping;
+        Out.Data.Set<FSetPlayerTypingArgs>(Value);
+        Out.ReducerName = TEXT("set_player_typing");
+        return Out;
+    }
+
+    FORCEINLINE bool IsSetPlayerTyping() const { return Tag == EReducerTag::SetPlayerTyping; }
+    FORCEINLINE FSetPlayerTypingArgs GetAsSetPlayerTyping() const
+    {
+        ensureMsgf(IsSetPlayerTyping(), TEXT("Reducer does not hold SetPlayerTyping!"));
+        return Data.Get<FSetPlayerTypingArgs>();
+    }
+
     static FReducer StartLootChest(const FStartLootChestArgs& Value)
     {
         FReducer Out;
@@ -406,6 +424,8 @@ public:
             return GetAsSendChat() == Other.GetAsSendChat();
         case EReducerTag::SendCommPing:
             return GetAsSendCommPing() == Other.GetAsSendCommPing();
+        case EReducerTag::SetPlayerTyping:
+            return GetAsSetPlayerTyping() == Other.GetAsSetPlayerTyping();
         case EReducerTag::StartLootChest:
             return GetAsStartLootChest() == Other.GetAsStartLootChest();
         case EReducerTag::UpdatePlayerTransform:
@@ -577,6 +597,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FSendCommPingArgs GetAsSendCommPing(const FReducer& Reducer) {
         return Reducer.GetAsSendCommPing();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer SetPlayerTyping(const FSetPlayerTypingArgs& Value) {
+        return FReducer::SetPlayerTyping(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsSetPlayerTyping(const FReducer& Reducer) { return Reducer.IsSetPlayerTyping(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FSetPlayerTypingArgs GetAsSetPlayerTyping(const FReducer& Reducer) {
+        return Reducer.GetAsSetPlayerTyping();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -1216,6 +1249,20 @@ public:
     bool InvokeSendCommPingWithArgs(const FReducerEventContext& Context, const FSendCommPingArgs& Args);
 
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+        FSetPlayerTypingHandler,
+        const FReducerEventContext&, Context,
+        bool, IsTyping
+    );
+    UPROPERTY(BlueprintAssignable, Category="SpacetimeDB")
+    FSetPlayerTypingHandler OnSetPlayerTyping;
+
+    UFUNCTION(BlueprintCallable, Category="SpacetimeDB")
+    void SetPlayerTyping(const bool IsTyping);
+
+    bool InvokeSetPlayerTyping(const FReducerEventContext& Context, const USetPlayerTypingReducer* Args);
+    bool InvokeSetPlayerTypingWithArgs(const FReducerEventContext& Context, const FSetPlayerTypingArgs& Args);
+
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
         FStartLootChestHandler,
         const FReducerEventContext&, Context,
         uint64, ChestId
@@ -1391,7 +1438,7 @@ namespace SpacetimeDB::query_builder
 struct THEGOLDENAGE_API FPlayerCols
 {
     explicit FPlayerCols(const char* TableName)
-        : Name(TableName, "name"), Identity(TableName, "identity"), Position(TableName, "position"), Rotation(TableName, "rotation"), Online(TableName, "online"), UpdatedAt(TableName, "updated_at"), Role(TableName, "role"), Health(TableName, "health"), IsAttacking(TableName, "is_attacking") {}
+        : Name(TableName, "name"), Identity(TableName, "identity"), Position(TableName, "position"), Rotation(TableName, "rotation"), Online(TableName, "online"), UpdatedAt(TableName, "updated_at"), Role(TableName, "role"), Health(TableName, "health"), IsAttacking(TableName, "is_attacking"), IsTyping(TableName, "is_typing") {}
 
     ::SpacetimeDB::query_builder::Col<FPlayerType, FString> Name;
     ::SpacetimeDB::query_builder::Col<FPlayerType, FSpacetimeDBIdentity> Identity;
@@ -1402,6 +1449,7 @@ struct THEGOLDENAGE_API FPlayerCols
     ::SpacetimeDB::query_builder::Col<FPlayerType, uint8> Role;
     ::SpacetimeDB::query_builder::Col<FPlayerType, float> Health;
     ::SpacetimeDB::query_builder::Col<FPlayerType, bool> IsAttacking;
+    ::SpacetimeDB::query_builder::Col<FPlayerType, bool> IsTyping;
 };
 
 struct THEGOLDENAGE_API FPlayerIxCols
@@ -2059,6 +2107,15 @@ public:
         FBlueprintBoolColumn Column;
         Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("player") : Query.ResultSourceName;
         Column.ColumnName = TEXT("is_attacking");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|Player|Columns", meta=(DisplayName="Player IsTyping"))
+    static FBlueprintBoolColumn PlayerIsTyping(const FPlayerQuery& Query)
+    {
+        FBlueprintBoolColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("player") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("is_typing");
         return Column;
     }
 

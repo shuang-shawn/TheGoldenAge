@@ -92,8 +92,11 @@ public:
 	void NotifyChestMinigameStarted(ATheGoldenAgeLootChest* Chest);
 	void NotifyChestMinigameEnded(ATheGoldenAgeLootChest* Chest);
 
-	/** Shows or hides the MiniGame icon above this pawn. Every client sets this from the chest solver row. */
+	/** Chest solver flag for the single overhead icon. Every client sets this from the chest solver row. */
 	void SetChestSolverIconVisible(bool bVisible);
+
+	/** Online and typing flags for the single overhead icon. */
+	void ApplyHeadStatus(bool bOnline, bool bTyping);
 
 	/** True when the player is dead and an active chest round should end. */
 	bool IsChestMinigameCancelRequested() const;
@@ -156,9 +159,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Health")
 	TObjectPtr<UWidgetComponent> HealthBar;
 
-	/** MiniGame icon above the head. Shown only while a chest unlock round is active. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chest")
-	TObjectPtr<UWidgetComponent> MiniGameIcon;
+	/** One icon above the head: Sleep, Typing, or the chest MiniGame sprite. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Status")
+	TObjectPtr<UWidgetComponent> HeadStatusIcon;
 
 	/** Boom pitch while orbiting. More negative looks steeper down at the character. */
 	UPROPERTY(EditDefaultsOnly, Category = "Camera", meta = (ClampMin = "-85", ClampMax = "-10"))
@@ -264,6 +267,7 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Animation")
 	ETheGoldenAgeBattleMoveDirection CurrentBattleMoveDirection = ETheGoldenAgeBattleMoveDirection::None;
 
+	void RefreshHeadIcon();
 	void UpdateTopDownCameraOrientation(float DeltaSeconds);
 	void UpdateMovementFacing(float DeltaSeconds);
 	void UpdateRemotePresentationVelocity(float DeltaSeconds);
@@ -349,6 +353,10 @@ protected:
 	float PresenceElapsed = 0.f;
 	bool bPresenceInitialized = false;
 	bool bPresenceOnline = false;
+	bool bHeadPresenceKnown = false;
+	bool bHeadOnline = true;
+	bool bHeadTyping = false;
+	bool bChestSolverIcon = false;
 
 	ETheGoldenAgePresencePose PresencePose = ETheGoldenAgePresencePose::Unset;
 };

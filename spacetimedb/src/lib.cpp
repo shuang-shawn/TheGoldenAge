@@ -54,14 +54,17 @@ struct Player
     float health;
     // True while the owning client is playing a one-shot attack (e.g. Hero Attack 01).
     bool is_attacking;
+    // True while that client has the chat text box focused.
+    bool is_typing;
 };
-SPACETIMEDB_STRUCT(Player, name, identity, position, rotation, online, updated_at, role, health, is_attacking)
+SPACETIMEDB_STRUCT(Player, name, identity, position, rotation, online, updated_at, role, health, is_attacking, is_typing)
 SPACETIMEDB_TABLE(Player, player, Public)
 FIELD_PrimaryKey(player, name)
 FIELD_Unique(player, identity)
 FIELD_Default(player, role, uint8_t{0})
 FIELD_Default(player, health, 100.f)
 FIELD_Default(player, is_attacking, false)
+FIELD_Default(player, is_typing, false)
 
 // Private. Which live connection may move which username.
 struct PlayerSession
@@ -343,6 +346,7 @@ void BindConnection(ReducerContext& ctx, const ConnectionId& Connection, const s
             {
                 OtherPlayer->online = false;
                 OtherPlayer->is_attacking = false;
+                OtherPlayer->is_typing = false;
                 OtherPlayer->updated_at = ctx.timestamp;
                 ctx.db[player_name].update(*OtherPlayer);
             }
@@ -371,6 +375,7 @@ void SetPlayerOfflineByConnection(ReducerContext& ctx)
         {
             PlayerRow->online = false;
             PlayerRow->is_attacking = false;
+            PlayerRow->is_typing = false;
             PlayerRow->updated_at = ctx.timestamp;
             ctx.db[player_name].update(*PlayerRow);
         }
@@ -1175,6 +1180,7 @@ SPACETIMEDB_REDUCER(login, ReducerContext ctx, std::string name, std::string pas
 
         BindConnection(ctx, connection, name);
         player->online = true;
+        player->is_typing = false;
         player->updated_at = ctx.timestamp;
         ctx.db[player_name].update(*player);
         SchedulePlayerRespawn(ctx, *player);
@@ -1199,6 +1205,7 @@ SPACETIMEDB_REDUCER(login, ReducerContext ctx, std::string name, std::string pas
         ctx.timestamp,
         role,
         kPlayerMaxHealth,
+        false,
         false
     });
     EnsureMonsterTick(ctx);
@@ -1416,6 +1423,37 @@ SPACETIMEDB_REDUCER(update_player_transform, ReducerContext ctx, DbVector3 posit
         return Err("Not logged in");
     }
 
+    return Ok();
+}
+
+// The caller is resolved only through the session for ctx.connection_id.
+SPACETIMEDB_REDUCER(set_player_typing, ReducerContext ctx, bool is_typing)
+{
+    if (!ctx.connection_id)
+    {
+        return Err("Not logged in");
+    }
+
+    const auto Session = ctx.db[player_session_connection_id].find(*ctx.connection_id);
+    if (!Session)
+    {
+        return Err("Not logged in");
+    }
+
+    auto PlayerRow = ctx.db[player_name].find(Session->name);
+    if (!PlayerRow || !PlayerRow->online)
+    {
+        return Err("Not logged in");
+    }
+
+    if (PlayerRow->is_typing == is_typing)
+    {
+        return Ok();
+    }
+
+    PlayerRow->is_typing = is_typing;
+    PlayerRow->updated_at = ctx.timestamp;
+    ctx.db[player_name].update(*PlayerRow);
     return Ok();
 }
 

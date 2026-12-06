@@ -581,6 +581,8 @@ void UTheGoldenAgePlayerSync::Disconnect()
 	bLoginPending = false;
 	bAwaitingRoleChoice = false;
 	bLocalPossessionReady = false;
+	bLocalTypingDesired = false;
+	bHasPublishedTyping = false;
 	LocalUsername.Reset();
 	PendingUsername.Reset();
 	PendingPassword.Reset();
@@ -670,6 +672,8 @@ void UTheGoldenAgePlayerSync::HandleDisconnect(UDbConnection* InConn, const FStr
 	bLoginPending = false;
 	bAwaitingRoleChoice = false;
 	bLocalPossessionReady = false;
+	bLocalTypingDesired = false;
+	bHasPublishedTyping = false;
 	bHasLocalPlayerIdentity = false;
 	LocalPlayerIdentity = FSpacetimeDBIdentity();
 	LocalUsername.Reset();
@@ -979,6 +983,28 @@ void UTheGoldenAgePlayerSync::SendChatMessage(const FString& Text)
 	}
 
 	Conn->Reducers->SendChat(Trimmed);
+}
+
+void UTheGoldenAgePlayerSync::SetLocalPlayerTyping(bool bTyping)
+{
+	if (bLocalTypingDesired == bTyping && bHasPublishedTyping)
+	{
+		return;
+	}
+
+	bLocalTypingDesired = bTyping;
+	if (ATheGoldenAgePlayerCharacter* PlayerCharacter = Cast<ATheGoldenAgePlayerCharacter>(GetLocalPawn()))
+	{
+		PlayerCharacter->ApplyHeadStatus(true, bTyping);
+	}
+
+	if (!Conn || !Conn->Reducers || !bLoggedIn)
+	{
+		return;
+	}
+
+	bHasPublishedTyping = true;
+	Conn->Reducers->SetPlayerTyping(bTyping);
 }
 
 void UTheGoldenAgePlayerSync::SendCommPing(const FString& Text, const FVector& GroundLocation, bool bHasGround)
@@ -1359,7 +1385,11 @@ void UTheGoldenAgePlayerSync::ApplyPlayerRow(const FPlayerType& Row, bool bPlayP
 		PlayerCharacter->SetSpacetimePlayerName(Row.Name);
 		PlayerCharacter->ApplyServerHealth(Row.Health);
 		PlayerCharacter->ApplyServerPresence(Row.Online, bPlayPresenceTransition);
-		if (!IsLocalPlayerRow(Row) || !bLocalPossessionReady || GetLocalPawn() != Pawn)
+		const bool bOwnsPawn = IsLocalPlayerRow(Row) && bLocalPossessionReady && GetLocalPawn() == Pawn;
+		// Offline always wins, including a disconnect during chat focus. Do not keep the local typing flag.
+		const bool bTyping = Row.Online && (bOwnsPawn ? bLocalTypingDesired : Row.IsTyping);
+		PlayerCharacter->ApplyHeadStatus(Row.Online, bTyping);
+		if (!bOwnsPawn)
 		{
 			PlayerCharacter->ApplyServerAttackState(Row.IsAttacking);
 		}
