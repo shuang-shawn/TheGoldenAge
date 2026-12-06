@@ -91,6 +91,7 @@ private:
 	float TimeRemaining = 0.f;
 	bool bMinigameActive = false;
 	bool bIsOpen = false;
+	bool bSuppressUnlockPrompt = false;
 	bool bHasAppliedServerState = false;
 	uint8 LastOutcome = 0;
 	uint64 ServerChestId = 0;

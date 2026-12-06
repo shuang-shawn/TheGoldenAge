@@ -666,6 +666,14 @@ Entries are **newest first**. Preserve all history.
 | **Files / systems** | `spacetimedb/src/lib.cpp` (`is_typing`, `set_player_typing`); `UTheGoldenAgeHeadStatusIconWidget`; `ATheGoldenAgePlayerCharacter`; `UTheGoldenAgePlayerSync`; `UTheGoldenAgeChatWidget`. Sprites: `Content/_Main/Assets/UI/Icons/Sleep`, `Typing`. |
 | **Follow-up** | Published to `maincloud` database `c2009abca22226b9b908c5d99782eb9da9ffa21e9de7158c7f17a6c84c3d5b13` with `spacetimedb/build/lib.wasm` (pre–`wasm-opt`; the optimized module still fails to parse). Migration added `player.is_typing` default false and kept existing rows. `spacetime generate` rewrote bindings and wrote `Source/TheGoldenAge/TheGoldenAge.cpp` and `TheGoldenAge.h` again; those copies were deleted. Live Coding, then restart PIE. Log in on two clients. Enter on one should show Typing over that pawn on both. Enter again, or click away, hides it. Quit one client: the other should see Sleep over the offline body. |
 
+### 2026-12-05 — No Unlock prompt between a solve and the open
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | Finishing the chest sequence keeps **Unlock: E** hidden until the server marks the chest open. The prompt can return only after the chest closes again, or if the server rejects the open. |
+| **Files / systems** | `ATheGoldenAgeLootChest`. |
+| **Follow-up** | Live Coding, then PIE. Complete a sequence while standing in range. **Unlock: E** should not flash before the open animation. |
+
 ### 2026-12-05 — Hide Unlock prompt while a chest is open
 
 | Field | Detail |

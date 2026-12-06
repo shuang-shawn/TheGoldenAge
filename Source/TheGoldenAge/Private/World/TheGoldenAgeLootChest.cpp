@@ -378,6 +378,11 @@ void ATheGoldenAgeLootChest::ApplyServerState(bool bOpen, const FString& InSolve
 		PlayClosedPose();
 	}
 
+	if (!bIsOpen && (bWasOpen || !bLocalSolver))
+	{
+		bSuppressUnlockPrompt = false;
+	}
+
 	if (bPlayOutcome && Outcome != PreviousOutcome)
 	{
 		const UTheGoldenAgeMiniGameSettings* Settings = GetSettings();
@@ -417,6 +422,10 @@ void ATheGoldenAgeLootChest::EndMinigame(bool bSucceeded)
 
 	ATheGoldenAgePlayerCharacter* Player = ActivePlayer.Get();
 	bMinigameActive = false;
+	if (bSucceeded)
+	{
+		bSuppressUnlockPrompt = true;
+	}
 	ActivePlayer = nullptr;
 	SolvedCount = 0;
 	CurrentSequence.Reset();
@@ -505,7 +514,7 @@ void ATheGoldenAgeLootChest::UpdateWidgetPresentation()
 	const ATheGoldenAgePlayerCharacter* LocalPawn = Cast<ATheGoldenAgePlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	const bool bLocalInRange = LocalPawn && LocalPawn->IsLocallyControlled() && IsPlayerInRange(LocalPawn);
 	const bool bOccupied = !SolverName.IsEmpty() && !IsLocalSolver();
-	const bool bShowPrompt = bLocalInRange && !bMinigameActive && !bIsOpen && !bOccupied;
+	const bool bShowPrompt = bLocalInRange && !bMinigameActive && !bIsOpen && !bOccupied && !bSuppressUnlockPrompt;
 
 	UnlockWidget->SetHiddenInGame(!(bShowPrompt || bMinigameActive));
 
