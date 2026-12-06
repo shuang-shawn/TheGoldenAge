@@ -209,6 +209,10 @@ void ATheGoldenAgePlayerController::AddDefaultMappingContext()
 		DefaultMappingContext,
 		LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_SpawnChestMonster.IA_SpawnChestMonster")),
 		EKeys::P);
+	MapActionToKeyIfMissing(
+		DefaultMappingContext,
+		LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_ToggleInvincible.IA_ToggleInvincible")),
+		EKeys::Equals);
 
 	if (ULocalPlayer* LocalPlayer = GetLocalPlayer())
 	{

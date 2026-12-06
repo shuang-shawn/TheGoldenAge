@@ -56,10 +56,12 @@ struct Player
     bool is_attacking;
     // True while that client has the chat text box focused.
     bool is_typing;
-    // Set when the player sends the chat text "/admin". Persists on the row.
+    // Set when the player sends the chat text "/admin". Persists on the row until disconnect.
     bool is_admin;
+    // While true, monster_attack_player does not reduce health. Granted with /admin. = toggles it.
+    bool is_invincible;
 };
-SPACETIMEDB_STRUCT(Player, name, identity, position, rotation, online, updated_at, role, health, is_attacking, is_typing, is_admin)
+SPACETIMEDB_STRUCT(Player, name, identity, position, rotation, online, updated_at, role, health, is_attacking, is_typing, is_admin, is_invincible)
 SPACETIMEDB_TABLE(Player, player, Public)
 FIELD_PrimaryKey(player, name)
 FIELD_Unique(player, identity)
@@ -68,6 +70,7 @@ FIELD_Default(player, health, 100.f)
 FIELD_Default(player, is_attacking, false)
 FIELD_Default(player, is_typing, false)
 FIELD_Default(player, is_admin, false)
+FIELD_Default(player, is_invincible, false)
 
 // Private. Which live connection may move which username.
 struct PlayerSession
@@ -388,6 +391,7 @@ void BindConnection(ReducerContext& ctx, const ConnectionId& Connection, const s
                 OtherPlayer->is_attacking = false;
                 OtherPlayer->is_typing = false;
                 OtherPlayer->is_admin = false;
+                OtherPlayer->is_invincible = false;
                 OtherPlayer->updated_at = ctx.timestamp;
                 ctx.db[player_name].update(*OtherPlayer);
             }
@@ -418,6 +422,7 @@ void SetPlayerOfflineByConnection(ReducerContext& ctx)
             PlayerRow->is_attacking = false;
             PlayerRow->is_typing = false;
             PlayerRow->is_admin = false;
+            PlayerRow->is_invincible = false;
             PlayerRow->updated_at = ctx.timestamp;
             ctx.db[player_name].update(*PlayerRow);
         }
@@ -1424,6 +1429,7 @@ SPACETIMEDB_REDUCER(login, ReducerContext ctx, std::string name, std::string pas
         kPlayerMaxHealth,
         false,
         false,
+        false,
         false
     });
     EnsureMonsterTick(ctx);
@@ -1512,6 +1518,12 @@ SPACETIMEDB_REDUCER(monster_attack_player, ReducerContext ctx, uint64_t target_m
     }
 
     if (PlayerRow->health <= 0.f)
+    {
+        return Ok();
+    }
+
+    // Admins start invincible. = flips the flag. Console damage_player still applies.
+    if (PlayerRow->is_admin && PlayerRow->is_invincible)
     {
         return Ok();
     }
@@ -1715,6 +1727,7 @@ SPACETIMEDB_REDUCER(send_chat, ReducerContext ctx, std::string text)
         if (!PlayerRow->is_admin)
         {
             PlayerRow->is_admin = true;
+            PlayerRow->is_invincible = true;
             PlayerRow->updated_at = ctx.timestamp;
             ctx.db[player_name].update(*PlayerRow);
         }
@@ -1890,6 +1903,37 @@ SPACETIMEDB_REDUCER(clear_monsters, ReducerContext ctx)
     ctx.db[monster_corpse_timer].clear();
     ctx.db[monster_attack_hit_cooldown].clear();
     ctx.db[monster_forced_aggro].clear();
+    return Ok();
+}
+
+// Admin-only. Flips is_invincible. Monster hits do not reduce health while it is true.
+SPACETIMEDB_REDUCER(toggle_admin_invincible, ReducerContext ctx)
+{
+    if (!ctx.connection_id)
+    {
+        return Err("Not logged in");
+    }
+
+    const auto Session = ctx.db[player_session_connection_id].find(*ctx.connection_id);
+    if (!Session)
+    {
+        return Err("Not logged in");
+    }
+
+    auto PlayerRow = ctx.db[player_name].find(Session->name);
+    if (!PlayerRow || !PlayerRow->online)
+    {
+        return Err("Not logged in");
+    }
+
+    if (!PlayerRow->is_admin)
+    {
+        return Err("Not an admin");
+    }
+
+    PlayerRow->is_invincible = !PlayerRow->is_invincible;
+    PlayerRow->updated_at = ctx.timestamp;
+    ctx.db[player_name].update(*PlayerRow);
     return Ok();
 }
 

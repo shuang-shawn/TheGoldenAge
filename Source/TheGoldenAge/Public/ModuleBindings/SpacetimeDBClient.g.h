@@ -31,6 +31,7 @@
 #include "ModuleBindings/Reducers/SpawnLootChest.g.h"
 #include "ModuleBindings/Reducers/SpawnMonster.g.h"
 #include "ModuleBindings/Reducers/StartLootChest.g.h"
+#include "ModuleBindings/Reducers/ToggleAdminInvincible.g.h"
 #include "ModuleBindings/Reducers/UpdatePlayerTransform.g.h"
 #include "ModuleBindings/Types/ChatMessageType.g.h"
 #include "ModuleBindings/Types/ChestFishSpawnPointType.g.h"
@@ -146,6 +147,7 @@ enum class EReducerTag : uint8
     SpawnLootChest,
     SpawnMonster,
     StartLootChest,
+    ToggleAdminInvincible,
     UpdatePlayerTransform
 };
 
@@ -158,7 +160,7 @@ public:
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
     EReducerTag Tag = static_cast<EReducerTag>(0);
 
-    TVariant<FCancelLootChestArgs, FClearLootChestsArgs, FClearMonstersArgs, FCompleteLootChestArgs, FDamageMonsterArgs, FDamagePlayerArgs, FEnsureMonsterTickArgs, FFailLootChestArgs, FLoginArgs, FMonsterAttackPlayerArgs, FSeedLootChestsArgs, FSeedMonstersArgs, FSendChatArgs, FSendCommPingArgs, FSetLootChestRarityArgs, FSetPlayerTypingArgs, FSpawnLootChestArgs, FSpawnMonsterArgs, FStartLootChestArgs, FUpdatePlayerTransformArgs> Data;
+    TVariant<FCancelLootChestArgs, FClearLootChestsArgs, FClearMonstersArgs, FCompleteLootChestArgs, FDamageMonsterArgs, FDamagePlayerArgs, FEnsureMonsterTickArgs, FFailLootChestArgs, FLoginArgs, FMonsterAttackPlayerArgs, FSeedLootChestsArgs, FSeedMonstersArgs, FSendChatArgs, FSendCommPingArgs, FSetLootChestRarityArgs, FSetPlayerTypingArgs, FSpawnLootChestArgs, FSpawnMonsterArgs, FStartLootChestArgs, FToggleAdminInvincibleArgs, FUpdatePlayerTransformArgs> Data;
 
     // Optional metadata
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
@@ -470,6 +472,22 @@ public:
         return Data.Get<FStartLootChestArgs>();
     }
 
+    static FReducer ToggleAdminInvincible(const FToggleAdminInvincibleArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::ToggleAdminInvincible;
+        Out.Data.Set<FToggleAdminInvincibleArgs>(Value);
+        Out.ReducerName = TEXT("toggle_admin_invincible");
+        return Out;
+    }
+
+    FORCEINLINE bool IsToggleAdminInvincible() const { return Tag == EReducerTag::ToggleAdminInvincible; }
+    FORCEINLINE FToggleAdminInvincibleArgs GetAsToggleAdminInvincible() const
+    {
+        ensureMsgf(IsToggleAdminInvincible(), TEXT("Reducer does not hold ToggleAdminInvincible!"));
+        return Data.Get<FToggleAdminInvincibleArgs>();
+    }
+
     static FReducer UpdatePlayerTransform(const FUpdatePlayerTransformArgs& Value)
     {
         FReducer Out;
@@ -529,6 +547,8 @@ public:
             return GetAsSpawnMonster() == Other.GetAsSpawnMonster();
         case EReducerTag::StartLootChest:
             return GetAsStartLootChest() == Other.GetAsStartLootChest();
+        case EReducerTag::ToggleAdminInvincible:
+            return GetAsToggleAdminInvincible() == Other.GetAsToggleAdminInvincible();
         case EReducerTag::UpdatePlayerTransform:
             return GetAsUpdatePlayerTransform() == Other.GetAsUpdatePlayerTransform();
         default: return false;
@@ -789,6 +809,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FStartLootChestArgs GetAsStartLootChest(const FReducer& Reducer) {
         return Reducer.GetAsStartLootChest();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer ToggleAdminInvincible(const FToggleAdminInvincibleArgs& Value) {
+        return FReducer::ToggleAdminInvincible(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsToggleAdminInvincible(const FReducer& Reducer) { return Reducer.IsToggleAdminInvincible(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FToggleAdminInvincibleArgs GetAsToggleAdminInvincible(const FReducer& Reducer) {
+        return Reducer.GetAsToggleAdminInvincible();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -1513,6 +1546,19 @@ public:
     bool InvokeStartLootChest(const FReducerEventContext& Context, const UStartLootChestReducer* Args);
     bool InvokeStartLootChestWithArgs(const FReducerEventContext& Context, const FStartLootChestArgs& Args);
 
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+        FToggleAdminInvincibleHandler,
+        const FReducerEventContext&, Context
+    );
+    UPROPERTY(BlueprintAssignable, Category="SpacetimeDB")
+    FToggleAdminInvincibleHandler OnToggleAdminInvincible;
+
+    UFUNCTION(BlueprintCallable, Category="SpacetimeDB")
+    void ToggleAdminInvincible();
+
+    bool InvokeToggleAdminInvincible(const FReducerEventContext& Context, const UToggleAdminInvincibleReducer* Args);
+    bool InvokeToggleAdminInvincibleWithArgs(const FReducerEventContext& Context, const FToggleAdminInvincibleArgs& Args);
+
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(
         FUpdatePlayerTransformHandler,
         const FReducerEventContext&, Context,
@@ -1676,7 +1722,7 @@ namespace SpacetimeDB::query_builder
 struct THEGOLDENAGE_API FPlayerCols
 {
     explicit FPlayerCols(const char* TableName)
-        : Name(TableName, "name"), Identity(TableName, "identity"), Position(TableName, "position"), Rotation(TableName, "rotation"), Online(TableName, "online"), UpdatedAt(TableName, "updated_at"), Role(TableName, "role"), Health(TableName, "health"), IsAttacking(TableName, "is_attacking"), IsTyping(TableName, "is_typing"), IsAdmin(TableName, "is_admin") {}
+        : Name(TableName, "name"), Identity(TableName, "identity"), Position(TableName, "position"), Rotation(TableName, "rotation"), Online(TableName, "online"), UpdatedAt(TableName, "updated_at"), Role(TableName, "role"), Health(TableName, "health"), IsAttacking(TableName, "is_attacking"), IsTyping(TableName, "is_typing"), IsAdmin(TableName, "is_admin"), IsInvincible(TableName, "is_invincible") {}
 
     ::SpacetimeDB::query_builder::Col<FPlayerType, FString> Name;
     ::SpacetimeDB::query_builder::Col<FPlayerType, FSpacetimeDBIdentity> Identity;
@@ -1689,6 +1735,7 @@ struct THEGOLDENAGE_API FPlayerCols
     ::SpacetimeDB::query_builder::Col<FPlayerType, bool> IsAttacking;
     ::SpacetimeDB::query_builder::Col<FPlayerType, bool> IsTyping;
     ::SpacetimeDB::query_builder::Col<FPlayerType, bool> IsAdmin;
+    ::SpacetimeDB::query_builder::Col<FPlayerType, bool> IsInvincible;
 };
 
 struct THEGOLDENAGE_API FPlayerIxCols
@@ -2373,6 +2420,15 @@ public:
         FBlueprintBoolColumn Column;
         Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("player") : Query.ResultSourceName;
         Column.ColumnName = TEXT("is_admin");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|Player|Columns", meta=(DisplayName="Player IsInvincible"))
+    static FBlueprintBoolColumn PlayerIsInvincible(const FPlayerQuery& Query)
+    {
+        FBlueprintBoolColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("player") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("is_invincible");
         return Column;
     }
 

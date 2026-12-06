@@ -584,6 +584,7 @@ void UTheGoldenAgePlayerSync::Disconnect()
 	bLocalTypingDesired = false;
 	bHasPublishedTyping = false;
 	bLocalIsAdmin = false;
+	bLocalIsInvincible = false;
 	bLocalAdminNoticeShown = false;
 	bPendingAdminNotice = false;
 	LocalUsername.Reset();
@@ -678,6 +679,7 @@ void UTheGoldenAgePlayerSync::HandleDisconnect(UDbConnection* InConn, const FStr
 	bLocalTypingDesired = false;
 	bHasPublishedTyping = false;
 	bLocalIsAdmin = false;
+	bLocalIsInvincible = false;
 	bLocalAdminNoticeShown = false;
 	bPendingAdminNotice = false;
 	bHasLocalPlayerIdentity = false;
@@ -1035,11 +1037,22 @@ void UTheGoldenAgePlayerSync::RequestSpawnMonster(uint8 Kind)
 	Conn->Reducers->SpawnMonster(Kind);
 }
 
+void UTheGoldenAgePlayerSync::RequestToggleInvincible()
+{
+	if (!bLocalIsAdmin || !Conn || !Conn->Reducers || !bLoggedIn)
+	{
+		return;
+	}
+
+	Conn->Reducers->ToggleAdminInvincible();
+}
+
 void UTheGoldenAgePlayerSync::NoteLocalAdmin(bool bIsAdmin)
 {
 	bLocalIsAdmin = bIsAdmin;
 	if (!bIsAdmin)
 	{
+		bLocalIsInvincible = false;
 		bLocalAdminNoticeShown = false;
 		bPendingAdminNotice = false;
 		return;
@@ -1065,7 +1078,21 @@ void UTheGoldenAgePlayerSync::ShowLocalAdminNotice()
 	bLocalAdminNoticeShown = true;
 	ChatWidget->AppendChatMessage(
 		TEXT("Server"),
-		TEXT("You are an admin. Press 7 for a common chest, 8 rare, 9 legendary, 0 custom, - to erase every chest, O for a Ghost Fish, P for a Chest Monster, and [ to erase every monster."));
+		TEXT("You are an admin. You start invincible. Press = to let monsters damage you. Press 7 for a common chest, 8 rare, 9 legendary, 0 custom, - to erase every chest, O for a Ghost Fish, P for a Chest Monster, and [ to erase every monster."));
+}
+
+void UTheGoldenAgePlayerSync::ShowLocalInvincibleNotice(bool bInvincible)
+{
+	if (!ChatWidget || !bLocalIsAdmin)
+	{
+		return;
+	}
+
+	ChatWidget->AppendChatMessage(
+		TEXT("Server"),
+		bInvincible
+			? TEXT("Invincible. Monsters cannot damage you.")
+			: TEXT("Vulnerable. Monsters can damage you."));
 }
 
 void UTheGoldenAgePlayerSync::SetLocalPlayerTyping(bool bTyping)
@@ -1453,7 +1480,14 @@ void UTheGoldenAgePlayerSync::ApplyPlayerRow(const FPlayerType& Row, bool bPlayP
 	{
 		LocalPlayerIdentity = Row.Identity;
 		bHasLocalPlayerIdentity = true;
+		const bool bWasAdmin = bLocalIsAdmin;
+		const bool bWasInvincible = bLocalIsInvincible;
 		NoteLocalAdmin(Row.IsAdmin);
+		if (bWasAdmin && Row.IsAdmin && bWasInvincible != Row.IsInvincible)
+		{
+			ShowLocalInvincibleNotice(Row.IsInvincible);
+		}
+		bLocalIsInvincible = Row.IsInvincible;
 	}
 
 	APawn* Pawn = EnsurePlayerPawn(Row);

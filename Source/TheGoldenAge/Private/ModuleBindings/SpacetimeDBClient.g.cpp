@@ -950,6 +950,52 @@ bool URemoteReducers::InvokeStartLootChestWithArgs(const FReducerEventContext& C
     return true;
 }
 
+void URemoteReducers::ToggleAdminInvincible()
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FToggleAdminInvincibleArgs ReducerArgs;
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("toggle_admin_invincible"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::ToggleAdminInvincible(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeToggleAdminInvincible(const FReducerEventContext& Context, const UToggleAdminInvincibleReducer* Args)
+{
+    if (!OnToggleAdminInvincible.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for ToggleAdminInvincible"));
+        }
+        return false;
+    }
+
+    OnToggleAdminInvincible.Broadcast(Context);
+    return true;
+}
+
+bool URemoteReducers::InvokeToggleAdminInvincibleWithArgs(const FReducerEventContext& Context, const FToggleAdminInvincibleArgs& Args)
+{
+    if (!OnToggleAdminInvincible.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for ToggleAdminInvincible"));
+        }
+        return false;
+    }
+
+    OnToggleAdminInvincible.Broadcast(Context);
+    return true;
+}
+
 void URemoteReducers::UpdatePlayerTransform(const FDbVector3Type& Position, const FDbRotatorType& Rotation, const bool IsAttacking)
 {
     if (!Conn)
@@ -1195,6 +1241,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
     {
         FStartLootChestArgs Args = ReducerEvent.Reducer.GetAsStartLootChest();
         Reducers->InvokeStartLootChestWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("toggle_admin_invincible"))
+    {
+        FToggleAdminInvincibleArgs Args = ReducerEvent.Reducer.GetAsToggleAdminInvincible();
+        Reducers->InvokeToggleAdminInvincibleWithArgs(Context, Args);
         return;
     }
     if (ReducerName == TEXT("update_player_transform"))

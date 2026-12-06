@@ -62,7 +62,12 @@ public:
 	/** Admin-only. Kind 0 is BP_ChestMonster, kind 1 is BP_GhostFish. */
 	void RequestSpawnMonster(uint8 Kind);
 
+	/** Admin-only. Flips player.is_invincible. Monsters deal no damage while it is true. */
+	void RequestToggleInvincible();
+
 	bool IsLocalAdmin() const { return bLocalIsAdmin; }
+
+	bool IsLocalInvincible() const { return bLocalIsAdmin && bLocalIsInvincible; }
 
 	/** Publishes whether the local chat box is focused. Other clients read player.is_typing. */
 	void SetLocalPlayerTyping(bool bTyping);
@@ -102,6 +107,7 @@ private:
 	void DismissChatWidget();
 	void NoteLocalAdmin(bool bIsAdmin);
 	void ShowLocalAdminNotice();
+	void ShowLocalInvincibleNotice(bool bInvincible);
 	void SetGameplayInputBlocked(bool bBlocked);
 
 	UFUNCTION()
@@ -175,6 +181,7 @@ private:
 	bool bLocalTypingDesired = false;
 	bool bHasPublishedTyping = false;
 	bool bLocalIsAdmin = false;
+	bool bLocalIsInvincible = false;
 	bool bLocalAdminNoticeShown = false;
 	bool bPendingAdminNotice = false;
 	bool bPlayChosen = false;

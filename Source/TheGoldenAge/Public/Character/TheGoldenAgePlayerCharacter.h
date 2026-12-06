@@ -96,6 +96,7 @@ public:
 	void ClearMonsters(const struct FInputActionValue& Value);
 	void SpawnGhostFish(const struct FInputActionValue& Value);
 	void SpawnChestMonster(const struct FInputActionValue& Value);
+	void ToggleInvincible(const struct FInputActionValue& Value);
 
 	/** Called by a loot chest when a local mini-game round begins or ends. */
 	void NotifyChestMinigameStarted(ATheGoldenAgeLootChest* Chest);
@@ -236,6 +237,8 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SpawnChestMonsterAction;
+
+	TObjectPtr<UInputAction> ToggleInvincibleAction;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Movement")
 	float MinMovingSpeed = 10.f;

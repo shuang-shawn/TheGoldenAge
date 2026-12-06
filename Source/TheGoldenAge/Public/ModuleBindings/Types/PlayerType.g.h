@@ -47,9 +47,12 @@ struct THEGOLDENAGE_API FPlayerType
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpacetimeDB")
     bool IsAdmin = false;
 
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpacetimeDB")
+    bool IsInvincible = false;
+
     FORCEINLINE bool operator==(const FPlayerType& Other) const
     {
-        return Name == Other.Name && Identity == Other.Identity && Position == Other.Position && Rotation == Other.Rotation && Online == Other.Online && UpdatedAt == Other.UpdatedAt && Role == Other.Role && Health == Other.Health && IsAttacking == Other.IsAttacking && IsTyping == Other.IsTyping && IsAdmin == Other.IsAdmin;
+        return Name == Other.Name && Identity == Other.Identity && Position == Other.Position && Rotation == Other.Rotation && Online == Other.Online && UpdatedAt == Other.UpdatedAt && Role == Other.Role && Health == Other.Health && IsAttacking == Other.IsAttacking && IsTyping == Other.IsTyping && IsAdmin == Other.IsAdmin && IsInvincible == Other.IsInvincible;
     }
 
     FORCEINLINE bool operator!=(const FPlayerType& Other) const
@@ -77,6 +80,7 @@ FORCEINLINE uint32 GetTypeHash(const FPlayerType& PlayerType)
     Hash = HashCombine(Hash, GetTypeHash(PlayerType.IsAttacking));
     Hash = HashCombine(Hash, GetTypeHash(PlayerType.IsTyping));
     Hash = HashCombine(Hash, GetTypeHash(PlayerType.IsAdmin));
+    Hash = HashCombine(Hash, GetTypeHash(PlayerType.IsInvincible));
     return Hash;
 }
 
@@ -84,5 +88,5 @@ namespace UE::SpacetimeDB
 {
     UE_SPACETIMEDB_ENABLE_TARRAY(FPlayerType);
 
-    UE_SPACETIMEDB_STRUCT(FPlayerType, Name, Identity, Position, Rotation, Online, UpdatedAt, Role, Health, IsAttacking, IsTyping, IsAdmin);
+    UE_SPACETIMEDB_STRUCT(FPlayerType, Name, Identity, Position, Rotation, Online, UpdatedAt, Role, Health, IsAttacking, IsTyping, IsAdmin, IsInvincible);
 }

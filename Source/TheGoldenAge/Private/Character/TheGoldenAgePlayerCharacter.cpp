@@ -286,6 +286,13 @@ ATheGoldenAgePlayerCharacter::ATheGoldenAgePlayerCharacter()
 		SpawnChestMonsterAction = SpawnChestMonsterActionAsset.Object;
 	}
 
+	static ConstructorHelpers::FObjectFinder<UInputAction> ToggleInvincibleActionAsset(
+		TEXT("/Game/_Main/Input/IA_ToggleInvincible.IA_ToggleInvincible"));
+	if (ToggleInvincibleActionAsset.Succeeded())
+	{
+		ToggleInvincibleAction = ToggleInvincibleActionAsset.Object;
+	}
+
 	static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> HeroAttackSequenceAsset(
 		TEXT("/Game/RPGHeroSquad/Animation/TinyHero/Anim_Attack01_TinyHero.Anim_Attack01_TinyHero"));
 	if (HeroAttackSequenceAsset.Succeeded())
@@ -518,6 +525,14 @@ void ATheGoldenAgePlayerCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 		if (SpawnChestMonsterAction)
 		{
 			EnhancedInput->BindAction(SpawnChestMonsterAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::SpawnChestMonster);
+		}
+		if (!ToggleInvincibleAction)
+		{
+			ToggleInvincibleAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_ToggleInvincible.IA_ToggleInvincible"));
+		}
+		if (ToggleInvincibleAction)
+		{
+			EnhancedInput->BindAction(ToggleInvincibleAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::ToggleInvincible);
 		}
 	}
 }
@@ -1682,6 +1697,22 @@ void ATheGoldenAgePlayerCharacter::SpawnGhostFish(const FInputActionValue& /*Val
 void ATheGoldenAgePlayerCharacter::SpawnChestMonster(const FInputActionValue& /*Value*/)
 {
 	SpawnAdminMonster(0);
+}
+
+void ATheGoldenAgePlayerCharacter::ToggleInvincible(const FInputActionValue& /*Value*/)
+{
+	if (!IsLocallyControlled() || IsDead() || IsPresenceBlockingMovement() || IsLocalChatBlockingInput() || bCommWheelActive)
+	{
+		return;
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		if (UTheGoldenAgePlayerSync* Sync = World->GetSubsystem<UTheGoldenAgePlayerSync>())
+		{
+			Sync->RequestToggleInvincible();
+		}
+	}
 }
 
 void ATheGoldenAgePlayerCharacter::SpawnAdminMonster(uint8 Kind)
