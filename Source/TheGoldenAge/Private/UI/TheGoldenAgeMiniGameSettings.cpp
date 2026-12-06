@@ -29,6 +29,8 @@ UTheGoldenAgeMiniGameSettings::UTheGoldenAgeMiniGameSettings()
 	CustomConfig.DurationSeconds = 10.f;
 	CustomConfig.OutlineColor = FLinearColor::White;
 
+	ApplyDefaultGhostFishSpawns();
+
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> ChestMeshAsset(
 		TEXT("/Game/_Main/Assets/Chest/Lava_Chest_NoKey.Lava_Chest_NoKey"));
 	if (ChestMeshAsset.Succeeded())
@@ -77,6 +79,28 @@ UTheGoldenAgeMiniGameSettings::UTheGoldenAgeMiniGameSettings()
 	{
 		PlayerIcon = IconSpriteAsset.Object;
 	}
+}
+
+void UTheGoldenAgeMiniGameSettings::PostLoad()
+{
+	Super::PostLoad();
+	if (!bGhostFishSpawnsInitialized)
+	{
+		ApplyDefaultGhostFishSpawns();
+		bGhostFishSpawnsInitialized = true;
+	}
+}
+
+void UTheGoldenAgeMiniGameSettings::ApplyDefaultGhostFishSpawns()
+{
+	CommonConfig.GhostFishCount = 1;
+	CommonConfig.GhostFishSpawnDistance = 1000.f;
+	RareConfig.GhostFishCount = 3;
+	RareConfig.GhostFishSpawnDistance = 1500.f;
+	LegendaryConfig.GhostFishCount = 5;
+	LegendaryConfig.GhostFishSpawnDistance = 2000.f;
+	CustomConfig.GhostFishCount = 2;
+	CustomConfig.GhostFishSpawnDistance = 100.f;
 }
 
 const UTheGoldenAgeMiniGameSettings* UTheGoldenAgeMiniGameSettings::Get()

@@ -33,6 +33,7 @@
 #include "ModuleBindings/Reducers/StartLootChest.g.h"
 #include "ModuleBindings/Reducers/UpdatePlayerTransform.g.h"
 #include "ModuleBindings/Types/ChatMessageType.g.h"
+#include "ModuleBindings/Types/ChestFishSpawnPointType.g.h"
 #include "ModuleBindings/Types/CommPingType.g.h"
 #include "ModuleBindings/Types/DbRotatorType.g.h"
 #include "ModuleBindings/Types/DbVector3Type.g.h"
@@ -1496,16 +1497,18 @@ public:
     bool InvokeSpawnMonster(const FReducerEventContext& Context, const USpawnMonsterReducer* Args);
     bool InvokeSpawnMonsterWithArgs(const FReducerEventContext& Context, const FSpawnMonsterArgs& Args);
 
-    DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(
         FStartLootChestHandler,
         const FReducerEventContext&, Context,
-        uint64, ChestId
+        uint64, ChestId,
+        const TArray<FChestFishSpawnPointType>&, Spawns,
+        float, SpawnDistance
     );
     // NOTE: Not exposed to Blueprint because uint64 types are not Blueprint-compatible
     FStartLootChestHandler OnStartLootChest;
 
     // NOTE: Not exposed to Blueprint because uint64 types are not Blueprint-compatible
-    void StartLootChest(const uint64 ChestId);
+    void StartLootChest(const uint64 ChestId, const TArray<FChestFishSpawnPointType>& Spawns, const float SpawnDistance);
 
     bool InvokeStartLootChest(const FReducerEventContext& Context, const UStartLootChestReducer* Args);
     bool InvokeStartLootChestWithArgs(const FReducerEventContext& Context, const FStartLootChestArgs& Args);

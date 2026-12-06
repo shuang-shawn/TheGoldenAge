@@ -904,7 +904,7 @@ bool URemoteReducers::InvokeSpawnMonsterWithArgs(const FReducerEventContext& Con
     return true;
 }
 
-void URemoteReducers::StartLootChest(const uint64 ChestId)
+void URemoteReducers::StartLootChest(const uint64 ChestId, const TArray<FChestFishSpawnPointType>& Spawns, const float SpawnDistance)
 {
     if (!Conn)
     {
@@ -912,7 +912,7 @@ void URemoteReducers::StartLootChest(const uint64 ChestId)
         return;
     }
 
-	FStartLootChestArgs ReducerArgs(ChestId);
+	FStartLootChestArgs ReducerArgs(ChestId, Spawns, SpawnDistance);
 	const uint32 RequestId = Conn->CallReducerTyped(TEXT("start_loot_chest"), ReducerArgs);
 	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::StartLootChest(ReducerArgs)); }
 }
@@ -931,7 +931,7 @@ bool URemoteReducers::InvokeStartLootChest(const FReducerEventContext& Context, 
         return false;
     }
 
-    OnStartLootChest.Broadcast(Context, Args->ChestId);
+    OnStartLootChest.Broadcast(Context, Args->ChestId, Args->Spawns, Args->SpawnDistance);
     return true;
 }
 
@@ -946,7 +946,7 @@ bool URemoteReducers::InvokeStartLootChestWithArgs(const FReducerEventContext& C
         return false;
     }
 
-    OnStartLootChest.Broadcast(Context, Args.ChestId);
+    OnStartLootChest.Broadcast(Context, Args.ChestId, Args.Spawns, Args.SpawnDistance);
     return true;
 }
 

@@ -136,6 +136,18 @@ SPACETIMEDB_STRUCT(MonsterAttackHitCooldown, cooldown_key, last_hit_at)
 SPACETIMEDB_TABLE(MonsterAttackHitCooldown, monster_attack_hit_cooldown, Private)
 FIELD_PrimaryKey(monster_attack_hit_cooldown, cooldown_key)
 
+// Private. One row while a Ghost Fish spawned by a chest unlock chases that solver
+// past its detection range. monster_tick deletes it when another living player
+// steps inside the kind's default detection range. Clients never subscribe to it.
+struct MonsterForcedAggro
+{
+    uint64_t monster_id;
+    std::string target_name;
+};
+SPACETIMEDB_STRUCT(MonsterForcedAggro, monster_id, target_name)
+SPACETIMEDB_TABLE(MonsterForcedAggro, monster_forced_aggro, Private)
+FIELD_PrimaryKey(monster_forced_aggro, monster_id)
+
 // Private. One interval row keeps monster_tick running while a player is online.
 // monster_tick deletes it when nobody is online. login inserts it again. Clients never subscribe to it.
 struct MonsterTickTimer
@@ -160,17 +172,17 @@ SPACETIMEDB_TABLE(PlayerRespawnTimer, player_respawn_timer, Private)
 FIELD_PrimaryKeyAutoInc(player_respawn_timer, scheduled_id)
 SPACETIMEDB_SCHEDULE(player_respawn_timer, 1, respawn_player)
 
-// Private. One shot, one second after a monster's health reaches 0.
-struct MonsterRespawnTimer
+// Private. One shot, 3 seconds after a monster's health reaches 0. The reducer deletes the monster.
+struct MonsterCorpseTimer
 {
     uint64_t scheduled_id;
     ScheduleAt scheduled_at;
     uint64_t monster_id;
 };
-SPACETIMEDB_STRUCT(MonsterRespawnTimer, scheduled_id, scheduled_at, monster_id)
-SPACETIMEDB_TABLE(MonsterRespawnTimer, monster_respawn_timer, Private)
-FIELD_PrimaryKeyAutoInc(monster_respawn_timer, scheduled_id)
-SPACETIMEDB_SCHEDULE(monster_respawn_timer, 1, respawn_monster)
+SPACETIMEDB_STRUCT(MonsterCorpseTimer, scheduled_id, scheduled_at, monster_id)
+SPACETIMEDB_TABLE(MonsterCorpseTimer, monster_corpse_timer, Private)
+FIELD_PrimaryKeyAutoInc(monster_corpse_timer, scheduled_id)
+SPACETIMEDB_SCHEDULE(monster_corpse_timer, 1, remove_monster_corpse)
 
 // Public event table. Rows are delivered to subscribed clients once and are not stored.
 struct ChatMessage
@@ -217,6 +229,17 @@ FIELD_Default(loot_chest, is_open, false)
 FIELD_Default(loot_chest, outcome, uint8_t{0})
 FIELD_Default(loot_chest, rarity, uint8_t{0})
 
+// One candidate ground point for a Ghost Fish spawned by a chest solve.
+// has_ground is false when the client could not find a floor on that part of the ring.
+struct ChestFishSpawnPoint
+{
+    float x;
+    float y;
+    float z;
+    bool has_ground;
+};
+SPACETIMEDB_STRUCT(ChestFishSpawnPoint, x, y, z, has_ground)
+
 // Private. One row while a player is the solver. Disconnect and death look up this key
 // instead of scanning every chest. Clients never subscribe to it.
 struct LootChestClaim
@@ -252,9 +275,18 @@ constexpr float kDefaultMonsterAttackDamage = 15.f;
 constexpr float kMonsterHitRangeSlack = 100.f;
 constexpr int64_t kMonsterAttackHitCooldownMillis = 400;
 constexpr int64_t kPlayerRespawnDelayMillis = 1000;
-constexpr int64_t kMonsterRespawnDelayMillis = 1000;
+constexpr int64_t kMonsterCorpseMillis = 3000;
 constexpr int64_t kLootChestResetDelayMillis = 10000;
 constexpr float kLootChestInteractRadius = 350.f;
+constexpr float kChestGhostFishSpawnDistance = 1000.f;
+constexpr float kChestGhostFishMinSpawnDistance = 100.f;
+constexpr float kChestGhostFishMaxSpawnDistance = 50000.f;
+constexpr float kChestGhostFishSpawnDistanceSlack = 50.f;
+constexpr size_t kChestGhostFishMaxCount = 8;
+constexpr float kChestGhostFishMaxGroundDelta = 3000.f;
+constexpr float kMonsterSpawnHeight = 70.f;
+constexpr uint8_t kMonsterKindGhostFish = 1;
+constexpr float kTwoPi = 6.28318530718f;
 constexpr uint8_t kPlayerRoleExplorer = 1;
 constexpr float kAdminChestForwardDistance = 200.f;
 constexpr float kPlayerCapsuleHalfHeight = 96.f;
@@ -635,6 +667,29 @@ bool FindClosestOnlinePlayer(
     return bFound;
 }
 
+bool AnyOtherLivingPlayerInRange(
+    ReducerContext& ctx,
+    const DbVector3& Origin,
+    float Range,
+    const std::string& ExcludeName)
+{
+    const float RangeSquared = Range * Range;
+    for (const auto& Row : ctx.db[player])
+    {
+        if (!Row.online || Row.health <= 0.f || Row.name == ExcludeName)
+        {
+            continue;
+        }
+
+        if (HorizontalDistanceSquared(Origin, Row.position) <= RangeSquared)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 bool MonsterStateChanged(const Monster& Before, const Monster& After)
 {
     if (Before.is_attacking != After.is_attacking || Before.loop_attack != After.loop_attack)
@@ -667,7 +722,42 @@ void TickOneMonster(ReducerContext& ctx, Monster Row)
     const float AttackRange = EffectiveAttackRange(Row);
     DbVector3 Target{};
     float Distance = 0.f;
-    const bool bHasTarget = FindClosestOnlinePlayer(ctx, Row.position, DetectionRange, Target, Distance);
+    bool bHasTarget = false;
+
+    std::string ForcedName;
+    if (const auto Forced = ctx.db[monster_forced_aggro_monster_id].find(Row.id))
+    {
+        ForcedName = Forced->target_name;
+    }
+
+    if (!ForcedName.empty()
+        && AnyOtherLivingPlayerInRange(ctx, Row.position, Config.DetectionRange, ForcedName))
+    {
+        ctx.db[monster_forced_aggro_monster_id].delete_by_key(Row.id);
+        ForcedName.clear();
+    }
+
+    if (!ForcedName.empty())
+    {
+        if (const auto ForcedPlayer = ctx.db[player_name].find(ForcedName))
+        {
+            if (ForcedPlayer->online)
+            {
+                Target = ForcedPlayer->position;
+                Distance = std::sqrt(HorizontalDistanceSquared(Row.position, Target));
+                bHasTarget = true;
+            }
+        }
+        else
+        {
+            ctx.db[monster_forced_aggro_monster_id].delete_by_key(Row.id);
+        }
+    }
+
+    if (!bHasTarget)
+    {
+        bHasTarget = FindClosestOnlinePlayer(ctx, Row.position, DetectionRange, Target, Distance);
+    }
 
     Row.position.z = Row.spawn_position.z;
     Row.rotation.pitch = 0.f;
@@ -781,9 +871,9 @@ void SchedulePlayerRespawn(ReducerContext& ctx, const Player& PlayerRow)
     });
 }
 
-bool HasPendingMonsterRespawn(ReducerContext& ctx, uint64_t MonsterId)
+bool HasPendingMonsterCorpseRemoval(ReducerContext& ctx, uint64_t MonsterId)
 {
-    for (const auto& Row : ctx.db[monster_respawn_timer])
+    for (const auto& Row : ctx.db[monster_corpse_timer])
     {
         if (Row.monster_id == MonsterId)
         {
@@ -794,17 +884,17 @@ bool HasPendingMonsterRespawn(ReducerContext& ctx, uint64_t MonsterId)
     return false;
 }
 
-void ScheduleMonsterRespawn(ReducerContext& ctx, const Monster& MonsterRow)
+void ScheduleMonsterCorpseRemoval(ReducerContext& ctx, uint64_t MonsterId)
 {
-    if (MonsterRow.health > 0.f || HasPendingMonsterRespawn(ctx, MonsterRow.id))
+    if (HasPendingMonsterCorpseRemoval(ctx, MonsterId))
     {
         return;
     }
 
-    ctx.db[monster_respawn_timer].insert(MonsterRespawnTimer{
+    ctx.db[monster_corpse_timer].insert(MonsterCorpseTimer{
         0,
-        ScheduleAt::time(ctx.timestamp + TimeDuration::from_millis(kMonsterRespawnDelayMillis)),
-        MonsterRow.id
+        ScheduleAt::time(ctx.timestamp + TimeDuration::from_millis(kMonsterCorpseMillis)),
+        MonsterId
     });
 }
 
@@ -901,6 +991,97 @@ void SeedLootChestsIfEmpty(ReducerContext& ctx)
     });
     LOG_INFO("Seeded loot chest at (-270, 3320)");
 }
+
+float RandomUnitFloat(ReducerContext& ctx)
+{
+    uint32_t Bits = 0;
+    ctx.rng().fill_bytes(reinterpret_cast<uint8_t*>(&Bits), sizeof(Bits));
+    return static_cast<float>(Bits >> 8) * (1.f / 16777216.f);
+}
+
+float ClampChestFishSpawnDistance(float Distance)
+{
+    if (!std::isfinite(Distance))
+    {
+        return kChestGhostFishSpawnDistance;
+    }
+
+    if (Distance < kChestGhostFishMinSpawnDistance)
+    {
+        return kChestGhostFishMinSpawnDistance;
+    }
+
+    if (Distance > kChestGhostFishMaxSpawnDistance)
+    {
+        return kChestGhostFishMaxSpawnDistance;
+    }
+
+    return Distance;
+}
+
+bool IsAcceptedChestFishGround(
+    const DbVector3& ChestPosition,
+    float X,
+    float Y,
+    float Z,
+    bool bHasGround,
+    float SpawnDistance)
+{
+    if (!bHasGround || !std::isfinite(X) || !std::isfinite(Y) || !std::isfinite(Z))
+    {
+        return false;
+    }
+
+    const float Distance = std::sqrt(HorizontalDistanceSquared(ChestPosition, DbVector3{X, Y, ChestPosition.z}));
+    if (std::fabs(Distance - SpawnDistance) > kChestGhostFishSpawnDistanceSlack)
+    {
+        return false;
+    }
+
+    return std::fabs(Z - ChestPosition.z) <= kChestGhostFishMaxGroundDelta;
+}
+
+void SpawnChestGhostFish(
+    ReducerContext& ctx,
+    const LootChest& Chest,
+    const Player& Solver,
+    const std::vector<ChestFishSpawnPoint>& Spawns,
+    float SpawnDistance)
+{
+    const float Distance = ClampChestFishSpawnDistance(SpawnDistance);
+    const size_t Count = std::min(Spawns.size(), kChestGhostFishMaxCount);
+    if (Count == 0)
+    {
+        return;
+    }
+
+    const float BaseAngle = RandomUnitFloat(ctx) * kTwoPi;
+    for (size_t Index = 0; Index < Count; ++Index)
+    {
+        const ChestFishSpawnPoint& Point = Spawns[Index];
+        DbVector3 Spawn = Chest.position;
+        if (IsAcceptedChestFishGround(Chest.position, Point.x, Point.y, Point.z, Point.has_ground, Distance))
+        {
+            Spawn.x = Point.x;
+            Spawn.y = Point.y;
+            Spawn.z = Point.z + kMonsterSpawnHeight;
+        }
+        else
+        {
+            const float Angle = BaseAngle + kTwoPi * static_cast<float>(Index) / static_cast<float>(Count);
+            Spawn.x = Chest.position.x + std::cos(Angle) * Distance;
+            Spawn.y = Chest.position.y + std::sin(Angle) * Distance;
+            Spawn.z = Chest.position.z + kMonsterSpawnHeight;
+        }
+
+        const float Yaw = std::atan2(Solver.position.y - Spawn.y, Solver.position.x - Spawn.x) * kDegreesPerRadian;
+        const Monster Inserted = ctx.db[monster].insert(
+            MakeMonster(kMonsterKindGhostFish, Spawn, DbRotator{0.f, Yaw, 0.f}, ctx.timestamp));
+        ctx.db[monster_forced_aggro].insert(MonsterForcedAggro{Inserted.id, Solver.name});
+    }
+
+    LOG_INFO("Spawned chest Ghost Fish for " + Solver.name);
+}
 } // namespace
 
 SPACETIMEDB_INIT(init, ReducerContext ctx)
@@ -944,7 +1125,7 @@ SPACETIMEDB_REDUCER(set_loot_chest_rarity, ReducerContext ctx, uint64_t chest_id
     return Ok();
 }
 
-SPACETIMEDB_REDUCER(start_loot_chest, ReducerContext ctx, uint64_t chest_id)
+SPACETIMEDB_REDUCER(start_loot_chest, ReducerContext ctx, uint64_t chest_id, std::vector<ChestFishSpawnPoint> spawns, float spawn_distance)
 {
     if (!ctx.connection_id)
     {
@@ -1015,6 +1196,7 @@ SPACETIMEDB_REDUCER(start_loot_chest, ReducerContext ctx, uint64_t chest_id)
     Chest->outcome = kLootChestOutcomeNone;
     Chest->updated_at = ctx.timestamp;
     ctx.db[loot_chest_id].update(*Chest);
+    SpawnChestGhostFish(ctx, *Chest, *PlayerRow, spawns, spawn_distance);
     return Ok();
 }
 
@@ -1398,33 +1580,32 @@ SPACETIMEDB_REDUCER(damage_monster, ReducerContext ctx, uint64_t target_id, floa
     ctx.db[monster_id].update(*MonsterRow);
     if (MonsterRow->health <= 0.f)
     {
-        ScheduleMonsterRespawn(ctx, *MonsterRow);
+        ScheduleMonsterCorpseRemoval(ctx, MonsterRow->id);
     }
 
     return Ok();
 }
 
-// Runs one second after health reaches 0. Full health at the authored spawn transform.
-SPACETIMEDB_REDUCER(respawn_monster, ReducerContext ctx, MonsterRespawnTimer timer)
+// Deletes a dead monster 3 seconds after it reached 0 health. Clients destroy the actor.
+SPACETIMEDB_REDUCER(remove_monster_corpse, ReducerContext ctx, MonsterCorpseTimer timer)
 {
     if (ctx.connection_id)
     {
         return Err("Not a client reducer");
     }
 
-    auto MonsterRow = ctx.db[monster_id].find(timer.monster_id);
-    if (!MonsterRow || MonsterRow->health > 0.f)
+    ctx.db[monster_forced_aggro_monster_id].delete_by_key(timer.monster_id);
+
+    if (auto MonsterRow = ctx.db[monster_id].find(timer.monster_id))
     {
-        return Ok();
+        if (MonsterRow->health > 0.f)
+        {
+            return Ok();
+        }
+
+        ctx.db[monster_id].delete_by_key(timer.monster_id);
     }
 
-    MonsterRow->health = kMonsterMaxHealth;
-    MonsterRow->position = MonsterRow->spawn_position;
-    MonsterRow->rotation = MonsterRow->spawn_rotation;
-    MonsterRow->is_attacking = false;
-    MonsterRow->loop_attack = false;
-    MonsterRow->updated_at = ctx.timestamp;
-    ctx.db[monster_id].update(*MonsterRow);
     return Ok();
 }
 
@@ -1679,7 +1860,7 @@ SPACETIMEDB_REDUCER(spawn_monster, ReducerContext ctx, uint8_t kind)
     return Ok();
 }
 
-// Admin-only. Deletes every monster. Pending respawns and hit cooldowns go with them.
+// Admin-only. Deletes every monster, pending corpse timers, and hit cooldowns.
 // The chase timer stays so a later spawn still moves.
 SPACETIMEDB_REDUCER(clear_monsters, ReducerContext ctx)
 {
@@ -1706,8 +1887,9 @@ SPACETIMEDB_REDUCER(clear_monsters, ReducerContext ctx)
     }
 
     ctx.db[monster].clear();
-    ctx.db[monster_respawn_timer].clear();
+    ctx.db[monster_corpse_timer].clear();
     ctx.db[monster_attack_hit_cooldown].clear();
+    ctx.db[monster_forced_aggro].clear();
     return Ok();
 }
 

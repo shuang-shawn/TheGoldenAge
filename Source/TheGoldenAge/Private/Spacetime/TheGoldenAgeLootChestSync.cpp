@@ -20,12 +20,29 @@ void UTheGoldenAgeLootChestSync::SetConnection(UDbConnection* InConn)
 	Conn = InConn;
 }
 
-void UTheGoldenAgeLootChestSync::RequestStart(uint64 ChestId)
+void UTheGoldenAgeLootChestSync::RequestStart(
+	uint64 ChestId,
+	const TArray<FTheGoldenAgeChestFishSpawnPoint>& Spawns,
+	float SpawnDistance)
 {
-	if (Conn && Conn->Reducers && ChestId != 0)
+	if (!Conn || !Conn->Reducers || ChestId == 0)
 	{
-		Conn->Reducers->StartLootChest(ChestId);
+		return;
 	}
+
+	TArray<FChestFishSpawnPointType> Points;
+	Points.Reserve(Spawns.Num());
+	for (const FTheGoldenAgeChestFishSpawnPoint& Spawn : Spawns)
+	{
+		FChestFishSpawnPointType Point;
+		Point.X = Spawn.X;
+		Point.Y = Spawn.Y;
+		Point.Z = Spawn.Z;
+		Point.HasGround = Spawn.bHasGround;
+		Points.Add(Point);
+	}
+
+	Conn->Reducers->StartLootChest(ChestId, Points, SpawnDistance);
 }
 
 void UTheGoldenAgeLootChestSync::RequestComplete(uint64 ChestId)

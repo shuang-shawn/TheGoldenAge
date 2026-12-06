@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "BSATN/UESpacetimeDB.h"
 #include "ModuleBindings/ReducerBase.g.h"
+#include "ModuleBindings/Types/ChestFishSpawnPointType.g.h"
 #include "StartLootChest.g.generated.h"
 
 // Reducer arguments struct for StartLootChest
@@ -16,16 +17,22 @@ struct THEGOLDENAGE_API FStartLootChestArgs
     // NOTE: uint64 field not exposed to Blueprint due to non-blueprintable elements
     uint64 ChestId = 0;
 
+    UPROPERTY(BlueprintReadWrite, Category="SpacetimeDB")
+    TArray<FChestFishSpawnPointType> Spawns;
+
+    UPROPERTY(BlueprintReadWrite, Category="SpacetimeDB")
+    float SpawnDistance = 0.0f;
+
     FStartLootChestArgs() = default;
 
-    FStartLootChestArgs(const uint64& InChestId)
-        : ChestId(InChestId)
+    FStartLootChestArgs(const uint64& InChestId, const TArray<FChestFishSpawnPointType>& InSpawns, const float& InSpawnDistance)
+        : ChestId(InChestId), Spawns(InSpawns), SpawnDistance(InSpawnDistance)
     {}
 
 
     FORCEINLINE bool operator==(const FStartLootChestArgs& Other) const
     {
-        return ChestId == Other.ChestId;
+        return ChestId == Other.ChestId && Spawns == Other.Spawns && SpawnDistance == Other.SpawnDistance;
     }
     FORCEINLINE bool operator!=(const FStartLootChestArgs& Other) const
     {
@@ -35,7 +42,7 @@ struct THEGOLDENAGE_API FStartLootChestArgs
 
 namespace UE::SpacetimeDB
 {
-    UE_SPACETIMEDB_STRUCT(FStartLootChestArgs, ChestId);
+    UE_SPACETIMEDB_STRUCT(FStartLootChestArgs, ChestId, Spawns, SpawnDistance);
 }
 
 // Reducer class for internal dispatching
@@ -47,6 +54,10 @@ class THEGOLDENAGE_API UStartLootChestReducer : public UReducerBase
 public:
     // NOTE: uint64 field not exposed to Blueprint due to non-blueprintable elements
     uint64 ChestId = 0;
+    UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
+    TArray<FChestFishSpawnPointType> Spawns;
+    UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
+    float SpawnDistance = 0.0f;
 
 };
 

@@ -18,6 +18,7 @@ class ATheGoldenAgePlayerCharacter;
  * A Hero collides with the mesh and does not see the chest or the unlock prompt.
  * An admin sees every chest and can unlock it.
  * Open state and the solver name come from the server. The sequence itself stays on the solving client.
+ * Starting a round traces solid ground for that rarity's Ghost Fish and the server spawns them there.
  */
 UCLASS()
 class THEGOLDENAGE_API ATheGoldenAgeLootChest : public AActor

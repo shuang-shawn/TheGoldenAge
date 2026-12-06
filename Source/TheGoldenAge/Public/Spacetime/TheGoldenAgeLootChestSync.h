@@ -10,6 +10,15 @@
 class ATheGoldenAgeLootChest;
 class UDbConnection;
 
+/** One traced ground candidate for a Ghost Fish spawned by a chest solve. */
+struct FTheGoldenAgeChestFishSpawnPoint
+{
+	float X = 0.f;
+	float Y = 0.f;
+	float Z = 0.f;
+	bool bHasGround = false;
+};
+
 /**
  * Spawns loot chests from the public loot_chest table.
  * The server owns the row, the solver, and the open state.
@@ -26,7 +35,7 @@ public:
 	void SyncFromConnection();
 	void Reset();
 
-	void RequestStart(uint64 ChestId);
+	void RequestStart(uint64 ChestId, const TArray<FTheGoldenAgeChestFishSpawnPoint>& Spawns, float SpawnDistance);
 	void RequestComplete(uint64 ChestId);
 	void RequestFail(uint64 ChestId);
 	void RequestCancel(uint64 ChestId);

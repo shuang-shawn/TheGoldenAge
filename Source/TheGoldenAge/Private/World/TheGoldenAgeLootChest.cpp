@@ -18,7 +18,92 @@
 #include "Components/WidgetComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "CollisionQueryParams.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+
+namespace
+{
+constexpr float ChestGhostFishMinDistanceCm = 100.f;
+constexpr float ChestGhostFishMaxDistanceCm = 50000.f;
+constexpr int32 ChestGhostFishMaxCount = 8;
+constexpr int32 ChestGhostFishGroundAttempts = 8;
+constexpr float ChestGhostFishAngleStep = 10.f * PI / 180.f;
+constexpr float ChestGhostFishTraceExtentCm = 8000.f;
+constexpr float ChestGhostFishMinFloorNormalZ = 0.5f;
+
+bool TraceChestGhostFishColumn(
+	const UWorld* World,
+	const FVector& ChestLocation,
+	float Distance,
+	float Angle,
+	const FCollisionQueryParams& Params,
+	FVector& OutGround)
+{
+	const FVector Column = ChestLocation + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * Distance;
+	const FVector Start = Column + FVector(0.f, 0.f, ChestGhostFishTraceExtentCm);
+	const FVector End = Column - FVector(0.f, 0.f, ChestGhostFishTraceExtentCm);
+
+	TArray<FHitResult> Hits;
+	if (!World->LineTraceMultiByChannel(Hits, Start, End, ECC_WorldStatic, Params))
+	{
+		return false;
+	}
+
+	const FHitResult* BestHit = nullptr;
+	float BestDelta = 0.f;
+	for (const FHitResult& Hit : Hits)
+	{
+		if (!Hit.bBlockingHit || Hit.ImpactNormal.Z < ChestGhostFishMinFloorNormalZ)
+		{
+			continue;
+		}
+
+		const float Delta = FMath::Abs(Hit.ImpactPoint.Z - ChestLocation.Z);
+		if (!BestHit || Delta < BestDelta)
+		{
+			BestHit = &Hit;
+			BestDelta = Delta;
+		}
+	}
+
+	if (!BestHit)
+	{
+		return false;
+	}
+
+	OutGround = BestHit->ImpactPoint;
+	return true;
+}
+
+bool FindChestGhostFishGround(
+	const UWorld* World,
+	const FVector& ChestLocation,
+	float Distance,
+	float Angle,
+	const AActor* IgnoreActor,
+	FVector& OutGround)
+{
+	if (!World)
+	{
+		return false;
+	}
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ChestGhostFishGround), false, IgnoreActor);
+	for (int32 Attempt = 0; Attempt < ChestGhostFishGroundAttempts; ++Attempt)
+	{
+		const float Steps = static_cast<float>((Attempt + 1) / 2);
+		const float Sign = (Attempt == 0) ? 0.f : ((Attempt % 2 == 1) ? 1.f : -1.f);
+		const float TryAngle = Angle + Sign * Steps * ChestGhostFishAngleStep;
+		if (TraceChestGhostFishColumn(World, ChestLocation, Distance, TryAngle, Params, OutGround))
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+}
 
 ATheGoldenAgeLootChest::ATheGoldenAgeLootChest()
 {
@@ -301,7 +386,33 @@ void ATheGoldenAgeLootChest::RequestStartFromLocal(ATheGoldenAgePlayerCharacter*
 	{
 		if (UTheGoldenAgeLootChestSync* Sync = World->GetSubsystem<UTheGoldenAgeLootChestSync>())
 		{
-			Sync->RequestStart(ServerChestId);
+			const FTheGoldenAgeChestRarityConfig& RarityConfig = GetActiveRarityConfig();
+			const int32 SpawnCount = FMath::Clamp(RarityConfig.GhostFishCount, 1, ChestGhostFishMaxCount);
+			const float SpawnDistance = FMath::Clamp(
+				RarityConfig.GhostFishSpawnDistance,
+				ChestGhostFishMinDistanceCm,
+				ChestGhostFishMaxDistanceCm);
+			const float BaseAngle = FMath::FRandRange(0.f, 2.f * PI);
+			TArray<FTheGoldenAgeChestFishSpawnPoint> Spawns;
+			Spawns.Reserve(SpawnCount);
+			for (int32 Index = 0; Index < SpawnCount; ++Index)
+			{
+				const float Angle = BaseAngle + 2.f * PI * static_cast<float>(Index) / static_cast<float>(SpawnCount);
+				FTheGoldenAgeChestFishSpawnPoint Point;
+				FVector Ground = FVector::ZeroVector;
+				Point.bHasGround = FindChestGhostFishGround(
+					World,
+					GetActorLocation(),
+					SpawnDistance,
+					Angle,
+					this,
+					Ground);
+				Point.X = Ground.X;
+				Point.Y = Ground.Y;
+				Point.Z = Ground.Z;
+				Spawns.Add(Point);
+			}
+			Sync->RequestStart(ServerChestId, Spawns, SpawnDistance);
 		}
 	}
 }

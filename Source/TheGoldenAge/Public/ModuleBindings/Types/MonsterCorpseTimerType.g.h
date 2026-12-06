@@ -5,10 +5,10 @@
 #include "CoreMinimal.h"
 #include "BSATN/UESpacetimeDB.h"
 #include "Types/Builtins.h"
-#include "MonsterRespawnTimerType.g.generated.h"
+#include "MonsterCorpseTimerType.g.generated.h"
 
 USTRUCT(BlueprintType)
-struct THEGOLDENAGE_API FMonsterRespawnTimerType
+struct THEGOLDENAGE_API FMonsterCorpseTimerType
 {
     GENERATED_BODY()
 
@@ -21,34 +21,34 @@ struct THEGOLDENAGE_API FMonsterRespawnTimerType
     // NOTE: uint64 field not exposed to Blueprint due to non-blueprintable elements
     uint64 MonsterId = 0;
 
-    FORCEINLINE bool operator==(const FMonsterRespawnTimerType& Other) const
+    FORCEINLINE bool operator==(const FMonsterCorpseTimerType& Other) const
     {
         return ScheduledId == Other.ScheduledId && ScheduledAt == Other.ScheduledAt && MonsterId == Other.MonsterId;
     }
 
-    FORCEINLINE bool operator!=(const FMonsterRespawnTimerType& Other) const
+    FORCEINLINE bool operator!=(const FMonsterCorpseTimerType& Other) const
     {
         return !(*this == Other);
     }
 };
 
 /**
- * Custom hash function for FMonsterRespawnTimerType.
+ * Custom hash function for FMonsterCorpseTimerType.
  * Combines the hashes of all fields that are compared in operator==.
- * @param MonsterRespawnTimerType The FMonsterRespawnTimerType instance to hash.
+ * @param MonsterCorpseTimerType The FMonsterCorpseTimerType instance to hash.
  * @return The combined hash value.
  */
-FORCEINLINE uint32 GetTypeHash(const FMonsterRespawnTimerType& MonsterRespawnTimerType)
+FORCEINLINE uint32 GetTypeHash(const FMonsterCorpseTimerType& MonsterCorpseTimerType)
 {
-    uint32 Hash = GetTypeHash(MonsterRespawnTimerType.ScheduledId);
-    Hash = HashCombine(Hash, GetTypeHash(MonsterRespawnTimerType.ScheduledAt));
-    Hash = HashCombine(Hash, GetTypeHash(MonsterRespawnTimerType.MonsterId));
+    uint32 Hash = GetTypeHash(MonsterCorpseTimerType.ScheduledId);
+    Hash = HashCombine(Hash, GetTypeHash(MonsterCorpseTimerType.ScheduledAt));
+    Hash = HashCombine(Hash, GetTypeHash(MonsterCorpseTimerType.MonsterId));
     return Hash;
 }
 
 namespace UE::SpacetimeDB
 {
-    UE_SPACETIMEDB_ENABLE_TARRAY(FMonsterRespawnTimerType);
+    UE_SPACETIMEDB_ENABLE_TARRAY(FMonsterCorpseTimerType);
 
-    UE_SPACETIMEDB_STRUCT(FMonsterRespawnTimerType, ScheduledId, ScheduledAt, MonsterId);
+    UE_SPACETIMEDB_STRUCT(FMonsterCorpseTimerType, ScheduledId, ScheduledAt, MonsterId);
 }

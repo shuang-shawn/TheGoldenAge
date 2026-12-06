@@ -33,6 +33,14 @@ struct FTheGoldenAgeChestRarityConfig
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	FLinearColor OutlineColor = FLinearColor::Green;
+
+	/** Ghost Fish inserted when a chest of this rarity starts a solve. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "1", ClampMax = "8"))
+	int32 GhostFishCount = 1;
+
+	/** Horizontal distance from the chest to each of those Ghost Fish. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "100.0", ClampMax = "50000.0", Units = "cm"))
+	float GhostFishSpawnDistance = 1000.f;
 };
 
 /**
@@ -46,6 +54,8 @@ class THEGOLDENAGE_API UTheGoldenAgeMiniGameSettings : public UDataAsset
 
 public:
 	UTheGoldenAgeMiniGameSettings();
+
+	virtual void PostLoad() override;
 
 	/** Loaded settings asset, or the class defaults when the asset is missing. */
 	static const UTheGoldenAgeMiniGameSettings* Get();
@@ -110,4 +120,11 @@ public:
 	float PlayerIconSizePx = 64.f;
 
 	static const TCHAR* AssetPath;
+
+private:
+	void ApplyDefaultGhostFishSpawns();
+
+	/** Set after the per-rarity Ghost Fish counts and distances are written onto this asset. */
+	UPROPERTY()
+	bool bGhostFishSpawnsInitialized = false;
 };
