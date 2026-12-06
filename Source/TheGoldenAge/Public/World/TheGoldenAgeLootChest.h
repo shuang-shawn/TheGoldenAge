@@ -14,7 +14,9 @@ class UWidgetComponent;
 class ATheGoldenAgePlayerCharacter;
 
 /**
- * Spawned from the public loot_chest table. One player solves at a time.
+ * Spawned from the public loot_chest table. One Explorer, or an admin, solves at a time.
+ * A Hero collides with the mesh and does not see the chest or the unlock prompt.
+ * An admin sees every chest and can unlock it.
  * Open state and the solver name come from the server. The sequence itself stays on the solving client.
  */
 UCLASS()
@@ -52,6 +54,14 @@ public:
 	/** Applies a public loot_chest row. Sounds play only when bPlayOutcome is true and outcome changes. */
 	void ApplyServerState(bool bOpen, const FString& InSolverName, uint8 Outcome, uint8 InRarity, bool bPlayOutcome);
 
+	/**
+	 * An Explorer sees the mesh, outline, and unlock prompt.
+	 * An admin sees every chest and can unlock it.
+	 * A Hero keeps collision and does not see the chest or Unlock: E.
+	 * Pass the possessed pawn: Possess assigns the controller pawn only after PossessedBy returns.
+	 */
+	static void ApplyLocalViewerVisibility(UWorld* World, const APawn* Viewer = nullptr);
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chest")
 	TObjectPtr<USceneComponent> SceneRoot;
@@ -83,6 +93,8 @@ private:
 	bool IsLocalSolver() const;
 	ATheGoldenAgePlayerCharacter* GetLocalPlayer() const;
 	bool ShouldCancelForPlayer(const ATheGoldenAgePlayerCharacter* Player) const;
+	bool CanPlayerUnlock(const ATheGoldenAgePlayerCharacter* Player) const;
+	void SetVisibleToLocalViewer(bool bVisible);
 
 	UPROPERTY()
 	TObjectPtr<UTheGoldenAgeChestUnlockWidget> UnlockWidgetInstance;
@@ -102,4 +114,5 @@ private:
 	FString SolverName;
 	uint8 ChestRarity = 0;
 	float InteractRadius = 300.f;
+	bool bVisibleToLocalViewer = true;
 };

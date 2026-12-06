@@ -6,6 +6,7 @@
 #include "Character/TheGoldenAgeHealthComponent.h"
 #include "Character/TheGoldenAgePlayerCharacter.h"
 #include "Spacetime/TheGoldenAgeMonsterSync.h"
+#include "Spacetime/TheGoldenAgePlayerSync.h"
 #include "Components/WidgetComponent.h"
 #include "Engine/OverlapResult.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -86,7 +87,9 @@ void ATheGoldenAgeMonster::ApplyLocalViewerVisibility(UWorld* World, const APawn
 
 	const bool bHero = Viewer->ActorHasTag(ATheGoldenAgePlayerCharacter::HeroActorTag);
 	const bool bExplorer = Viewer->ActorHasTag(ATheGoldenAgePlayerCharacter::ExplorerActorTag);
-	if (!bHero && !bExplorer)
+	const UTheGoldenAgePlayerSync* Sync = World->GetSubsystem<UTheGoldenAgePlayerSync>();
+	const bool bAdmin = Sync && Sync->IsLocalAdmin();
+	if (!bHero && !bExplorer && !bAdmin)
 	{
 		return;
 	}
@@ -102,7 +105,7 @@ void ATheGoldenAgeMonster::ApplyLocalViewerVisibility(UWorld* World, const APawn
 
 		const bool bVisibleToHero = Monster->ActorHasTag(GhostActorTag);
 		const bool bVisibleToExplorer = Monster->ActorHasTag(TrapActorTag);
-		const bool bVisible = (bHero && bVisibleToHero) || (bExplorer && bVisibleToExplorer);
+		const bool bVisible = bAdmin || (bHero && bVisibleToHero) || (bExplorer && bVisibleToExplorer);
 		Monster->SetActorHiddenInGame(!bVisible);
 	}
 }

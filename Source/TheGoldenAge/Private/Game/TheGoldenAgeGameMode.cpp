@@ -47,6 +47,30 @@ ATheGoldenAgeGameMode::ATheGoldenAgeGameMode()
 	}
 }
 
+void ATheGoldenAgeGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(MapName, Options, ErrorMessage);
+	ResolveLootChestClass();
+}
+
+void ATheGoldenAgeGameMode::ResolveLootChestClass()
+{
+	if (LootChestClass && LootChestClass != ATheGoldenAgeLootChest::StaticClass())
+	{
+		return;
+	}
+
+	// Live Coding can rebuild this class while BP_LavaChest is briefly not a child of it.
+	// The constructor lookup then keeps the C++ class, and the Blueprint mesh scale is ignored.
+	if (UClass* BlueprintClass = StaticLoadClass(
+		ATheGoldenAgeLootChest::StaticClass(),
+		nullptr,
+		TEXT("/Game/_Main/Blueprint/BP_LavaChest.BP_LavaChest_C")))
+	{
+		LootChestClass = BlueprintClass;
+	}
+}
+
 void ATheGoldenAgeGameMode::RestartPlayer(AController* NewPlayer)
 {
 	// UTheGoldenAgePlayerSync possesses the account pawn after login.

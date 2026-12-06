@@ -168,6 +168,52 @@ bool URemoteReducers::InvokeClearLootChestsWithArgs(const FReducerEventContext& 
     return true;
 }
 
+void URemoteReducers::ClearMonsters()
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FClearMonstersArgs ReducerArgs;
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("clear_monsters"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::ClearMonsters(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeClearMonsters(const FReducerEventContext& Context, const UClearMonstersReducer* Args)
+{
+    if (!OnClearMonsters.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for ClearMonsters"));
+        }
+        return false;
+    }
+
+    OnClearMonsters.Broadcast(Context);
+    return true;
+}
+
+bool URemoteReducers::InvokeClearMonstersWithArgs(const FReducerEventContext& Context, const FClearMonstersArgs& Args)
+{
+    if (!OnClearMonsters.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for ClearMonsters"));
+        }
+        return false;
+    }
+
+    OnClearMonsters.Broadcast(Context);
+    return true;
+}
+
 void URemoteReducers::CompleteLootChest(const uint64 ChestId)
 {
     if (!Conn)
@@ -812,6 +858,52 @@ bool URemoteReducers::InvokeSpawnLootChestWithArgs(const FReducerEventContext& C
     return true;
 }
 
+void URemoteReducers::SpawnMonster(const uint8 Kind)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FSpawnMonsterArgs ReducerArgs(Kind);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("spawn_monster"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SpawnMonster(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeSpawnMonster(const FReducerEventContext& Context, const USpawnMonsterReducer* Args)
+{
+    if (!OnSpawnMonster.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SpawnMonster"));
+        }
+        return false;
+    }
+
+    OnSpawnMonster.Broadcast(Context, Args->Kind);
+    return true;
+}
+
+bool URemoteReducers::InvokeSpawnMonsterWithArgs(const FReducerEventContext& Context, const FSpawnMonsterArgs& Args)
+{
+    if (!OnSpawnMonster.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SpawnMonster"));
+        }
+        return false;
+    }
+
+    OnSpawnMonster.Broadcast(Context, Args.Kind);
+    return true;
+}
+
 void URemoteReducers::StartLootChest(const uint64 ChestId)
 {
     if (!Conn)
@@ -1003,6 +1095,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
         Reducers->InvokeClearLootChestsWithArgs(Context, Args);
         return;
     }
+    if (ReducerName == TEXT("clear_monsters"))
+    {
+        FClearMonstersArgs Args = ReducerEvent.Reducer.GetAsClearMonsters();
+        Reducers->InvokeClearMonstersWithArgs(Context, Args);
+        return;
+    }
     if (ReducerName == TEXT("complete_loot_chest"))
     {
         FCompleteLootChestArgs Args = ReducerEvent.Reducer.GetAsCompleteLootChest();
@@ -1085,6 +1183,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
     {
         FSpawnLootChestArgs Args = ReducerEvent.Reducer.GetAsSpawnLootChest();
         Reducers->InvokeSpawnLootChestWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("spawn_monster"))
+    {
+        FSpawnMonsterArgs Args = ReducerEvent.Reducer.GetAsSpawnMonster();
+        Reducers->InvokeSpawnMonsterWithArgs(Context, Args);
         return;
     }
     if (ReducerName == TEXT("start_loot_chest"))

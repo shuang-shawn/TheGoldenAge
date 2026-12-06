@@ -197,6 +197,18 @@ void ATheGoldenAgePlayerController::AddDefaultMappingContext()
 		DefaultMappingContext,
 		LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_ClearChests.IA_ClearChests")),
 		EKeys::Hyphen);
+	MapActionToKeyIfMissing(
+		DefaultMappingContext,
+		LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_ClearMonsters.IA_ClearMonsters")),
+		EKeys::LeftBracket);
+	MapActionToKeyIfMissing(
+		DefaultMappingContext,
+		LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_SpawnGhostFish.IA_SpawnGhostFish")),
+		EKeys::O);
+	MapActionToKeyIfMissing(
+		DefaultMappingContext,
+		LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_SpawnChestMonster.IA_SpawnChestMonster")),
+		EKeys::P);
 
 	if (ULocalPlayer* LocalPlayer = GetLocalPlayer())
 	{

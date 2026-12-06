@@ -17,6 +17,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/WidgetComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 
 ATheGoldenAgeLootChest::ATheGoldenAgeLootChest()
@@ -82,6 +83,7 @@ void ATheGoldenAgeLootChest::BeginPlay()
 	}
 
 	UpdateWidgetPresentation();
+	ApplyLocalViewerVisibility(GetWorld());
 }
 
 void ATheGoldenAgeLootChest::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -149,7 +151,7 @@ bool ATheGoldenAgeLootChest::IsPlayerInRange(const ATheGoldenAgePlayerCharacter*
 
 bool ATheGoldenAgeLootChest::TryStartMinigame(ATheGoldenAgePlayerCharacter* Player)
 {
-	if (bIsOpen || bMinigameActive || !Player || !Player->IsLocallyControlled())
+	if (bIsOpen || bMinigameActive || !CanPlayerUnlock(Player))
 	{
 		return false;
 	}
@@ -280,7 +282,7 @@ void ATheGoldenAgeLootChest::RequestServerCancel()
 
 void ATheGoldenAgeLootChest::RequestStartFromLocal(ATheGoldenAgePlayerCharacter* Player)
 {
-	if (!Player || !Player->IsLocallyControlled() || bIsOpen || bMinigameActive || ServerChestId == 0)
+	if (!CanPlayerUnlock(Player) || bIsOpen || bMinigameActive || ServerChestId == 0)
 	{
 		return;
 	}
@@ -517,7 +519,6 @@ void ATheGoldenAgeLootChest::ApplySettings()
 
 	if (ChestMesh)
 	{
-		ChestMesh->SetRenderCustomDepth(true);
 		ApplyChestStencil();
 	}
 
@@ -531,6 +532,12 @@ void ATheGoldenAgeLootChest::ApplyChestStencil()
 {
 	if (!ChestMesh)
 	{
+		return;
+	}
+
+	if (!bVisibleToLocalViewer)
+	{
+		ChestMesh->SetRenderCustomDepth(false);
 		return;
 	}
 
@@ -603,6 +610,94 @@ bool ATheGoldenAgeLootChest::ShouldCancelForPlayer(const ATheGoldenAgePlayerChar
 	return Player->IsChestMinigameCancelRequested();
 }
 
+bool ATheGoldenAgeLootChest::CanPlayerUnlock(const ATheGoldenAgePlayerCharacter* Player) const
+{
+	if (!Player || !Player->IsLocallyControlled())
+	{
+		return false;
+	}
+
+	if (Player->ActorHasTag(ATheGoldenAgePlayerCharacter::ExplorerActorTag))
+	{
+		return true;
+	}
+
+	const UWorld* World = GetWorld();
+	const UTheGoldenAgePlayerSync* Sync = World ? World->GetSubsystem<UTheGoldenAgePlayerSync>() : nullptr;
+	return Sync && Sync->IsLocalAdmin();
+}
+
+void ATheGoldenAgeLootChest::ApplyLocalViewerVisibility(UWorld* World, const APawn* Viewer)
+{
+	if (!World || !World->IsGameWorld())
+	{
+		return;
+	}
+
+	if (!Viewer)
+	{
+		const APlayerController* Controller = World->GetFirstPlayerController();
+		Viewer = Controller ? Controller->GetPawn() : nullptr;
+	}
+	if (!Viewer || !Viewer->IsLocallyControlled())
+	{
+		return;
+	}
+
+	const bool bHero = Viewer->ActorHasTag(ATheGoldenAgePlayerCharacter::HeroActorTag);
+	const bool bExplorer = Viewer->ActorHasTag(ATheGoldenAgePlayerCharacter::ExplorerActorTag);
+	const UTheGoldenAgePlayerSync* Sync = World->GetSubsystem<UTheGoldenAgePlayerSync>();
+	const bool bAdmin = Sync && Sync->IsLocalAdmin();
+	if (!bHero && !bExplorer && !bAdmin)
+	{
+		return;
+	}
+
+	TArray<AActor*> Chests;
+	UGameplayStatics::GetAllActorsOfClass(World, StaticClass(), Chests);
+	for (AActor* Actor : Chests)
+	{
+		if (ATheGoldenAgeLootChest* Chest = Cast<ATheGoldenAgeLootChest>(Actor))
+		{
+			Chest->SetVisibleToLocalViewer(bExplorer || bAdmin);
+		}
+	}
+}
+
+void ATheGoldenAgeLootChest::SetVisibleToLocalViewer(bool bVisible)
+{
+	if (bVisibleToLocalViewer == bVisible && IsHidden() == !bVisible)
+	{
+		if (!bVisible && ChestMesh && ChestMesh->bRenderCustomDepth)
+		{
+			ChestMesh->SetRenderCustomDepth(false);
+		}
+		return;
+	}
+
+	bVisibleToLocalViewer = bVisible;
+	// Hidden still blocks the pawn. Heroes walk into the chest without seeing it.
+	SetActorHiddenInGame(!bVisible);
+	ApplyChestStencil();
+
+	if (!bVisible)
+	{
+		if (UnlockWidget)
+		{
+			UnlockWidget->SetHiddenInGame(true);
+		}
+		if (UnlockWidgetInstance)
+		{
+			UnlockWidgetInstance->SetPromptVisible(false);
+			UnlockWidgetInstance->SetMinigameVisible(false);
+		}
+	}
+	else
+	{
+		UpdateWidgetPresentation();
+	}
+}
+
 void ATheGoldenAgeLootChest::UpdateWidgetPresentation()
 {
 	if (!UnlockWidget)
@@ -610,7 +705,7 @@ void ATheGoldenAgeLootChest::UpdateWidgetPresentation()
 		return;
 	}
 
-	if (bIsOpen)
+	if (!bVisibleToLocalViewer || bIsOpen)
 	{
 		UnlockWidget->SetHiddenInGame(true);
 		if (UnlockWidgetInstance)
@@ -624,7 +719,7 @@ void ATheGoldenAgeLootChest::UpdateWidgetPresentation()
 	const ATheGoldenAgePlayerCharacter* LocalPawn = Cast<ATheGoldenAgePlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	const bool bLocalInRange = LocalPawn && LocalPawn->IsLocallyControlled() && IsPlayerInRange(LocalPawn);
 	const bool bOccupied = !SolverName.IsEmpty() && !IsLocalSolver();
-	const bool bShowPrompt = bLocalInRange && !bMinigameActive && !bIsOpen && !bOccupied && !bSuppressUnlockPrompt;
+	const bool bShowPrompt = CanPlayerUnlock(LocalPawn) && bLocalInRange && !bMinigameActive && !bIsOpen && !bOccupied && !bSuppressUnlockPrompt;
 
 	UnlockWidget->SetHiddenInGame(!(bShowPrompt || bMinigameActive));
 

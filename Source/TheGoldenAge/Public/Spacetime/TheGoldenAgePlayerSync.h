@@ -56,6 +56,12 @@ public:
 	/** Admin-only. Asks the server to delete every loot chest. */
 	void RequestClearLootChests();
 
+	/** Admin-only. Asks the server to delete every monster. */
+	void RequestClearMonsters();
+
+	/** Admin-only. Kind 0 is BP_ChestMonster, kind 1 is BP_GhostFish. */
+	void RequestSpawnMonster(uint8 Kind);
+
 	bool IsLocalAdmin() const { return bLocalIsAdmin; }
 
 	/** Publishes whether the local chat box is focused. Other clients read player.is_typing. */

@@ -265,6 +265,27 @@ ATheGoldenAgePlayerCharacter::ATheGoldenAgePlayerCharacter()
 		ClearChestsAction = ClearChestsActionAsset.Object;
 	}
 
+	static ConstructorHelpers::FObjectFinder<UInputAction> ClearMonstersActionAsset(
+		TEXT("/Game/_Main/Input/IA_ClearMonsters.IA_ClearMonsters"));
+	if (ClearMonstersActionAsset.Succeeded())
+	{
+		ClearMonstersAction = ClearMonstersActionAsset.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UInputAction> SpawnGhostFishActionAsset(
+		TEXT("/Game/_Main/Input/IA_SpawnGhostFish.IA_SpawnGhostFish"));
+	if (SpawnGhostFishActionAsset.Succeeded())
+	{
+		SpawnGhostFishAction = SpawnGhostFishActionAsset.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UInputAction> SpawnChestMonsterActionAsset(
+		TEXT("/Game/_Main/Input/IA_SpawnChestMonster.IA_SpawnChestMonster"));
+	if (SpawnChestMonsterActionAsset.Succeeded())
+	{
+		SpawnChestMonsterAction = SpawnChestMonsterActionAsset.Object;
+	}
+
 	static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> HeroAttackSequenceAsset(
 		TEXT("/Game/RPGHeroSquad/Animation/TinyHero/Anim_Attack01_TinyHero.Anim_Attack01_TinyHero"));
 	if (HeroAttackSequenceAsset.Succeeded())
@@ -330,6 +351,7 @@ void ATheGoldenAgePlayerCharacter::BeginPlay()
 	if (IsLocallyControlled())
 	{
 		ATheGoldenAgeMonster::ApplyLocalViewerVisibility(GetWorld(), this);
+		ATheGoldenAgeLootChest::ApplyLocalViewerVisibility(GetWorld(), this);
 	}
 }
 
@@ -340,6 +362,7 @@ void ATheGoldenAgePlayerCharacter::PossessedBy(AController* NewController)
 	if (IsLocallyControlled())
 	{
 		ATheGoldenAgeMonster::ApplyLocalViewerVisibility(GetWorld(), this);
+		ATheGoldenAgeLootChest::ApplyLocalViewerVisibility(GetWorld(), this);
 	}
 }
 
@@ -354,6 +377,7 @@ void ATheGoldenAgePlayerCharacter::Tick(float DeltaSeconds)
 	if (IsLocallyControlled())
 	{
 		ATheGoldenAgeMonster::ApplyLocalViewerVisibility(GetWorld(), this);
+		ATheGoldenAgeLootChest::ApplyLocalViewerVisibility(GetWorld(), this);
 		UpdateTopDownCameraOrientation(DeltaSeconds);
 		if (!bDead && !bIsAttacking && !bPresenceBlocksMovement)
 		{
@@ -470,6 +494,30 @@ void ATheGoldenAgePlayerCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 		if (ClearChestsAction)
 		{
 			EnhancedInput->BindAction(ClearChestsAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::ClearChests);
+		}
+		if (!ClearMonstersAction)
+		{
+			ClearMonstersAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_ClearMonsters.IA_ClearMonsters"));
+		}
+		if (ClearMonstersAction)
+		{
+			EnhancedInput->BindAction(ClearMonstersAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::ClearMonsters);
+		}
+		if (!SpawnGhostFishAction)
+		{
+			SpawnGhostFishAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_SpawnGhostFish.IA_SpawnGhostFish"));
+		}
+		if (SpawnGhostFishAction)
+		{
+			EnhancedInput->BindAction(SpawnGhostFishAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::SpawnGhostFish);
+		}
+		if (!SpawnChestMonsterAction)
+		{
+			SpawnChestMonsterAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_SpawnChestMonster.IA_SpawnChestMonster"));
+		}
+		if (SpawnChestMonsterAction)
+		{
+			EnhancedInput->BindAction(SpawnChestMonsterAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::SpawnChestMonster);
 		}
 	}
 }
@@ -1606,6 +1654,48 @@ void ATheGoldenAgePlayerCharacter::ClearChests(const FInputActionValue& /*Value*
 		if (UTheGoldenAgePlayerSync* Sync = World->GetSubsystem<UTheGoldenAgePlayerSync>())
 		{
 			Sync->RequestClearLootChests();
+		}
+	}
+}
+
+void ATheGoldenAgePlayerCharacter::ClearMonsters(const FInputActionValue& /*Value*/)
+{
+	if (!IsLocallyControlled() || IsDead() || IsPresenceBlockingMovement() || IsLocalChatBlockingInput() || bCommWheelActive)
+	{
+		return;
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		if (UTheGoldenAgePlayerSync* Sync = World->GetSubsystem<UTheGoldenAgePlayerSync>())
+		{
+			Sync->RequestClearMonsters();
+		}
+	}
+}
+
+void ATheGoldenAgePlayerCharacter::SpawnGhostFish(const FInputActionValue& /*Value*/)
+{
+	SpawnAdminMonster(1);
+}
+
+void ATheGoldenAgePlayerCharacter::SpawnChestMonster(const FInputActionValue& /*Value*/)
+{
+	SpawnAdminMonster(0);
+}
+
+void ATheGoldenAgePlayerCharacter::SpawnAdminMonster(uint8 Kind)
+{
+	if (!IsLocallyControlled() || IsDead() || IsPresenceBlockingMovement() || IsLocalChatBlockingInput() || bCommWheelActive || IsChestMinigameActive())
+	{
+		return;
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		if (UTheGoldenAgePlayerSync* Sync = World->GetSubsystem<UTheGoldenAgePlayerSync>())
+		{
+			Sync->RequestSpawnMonster(Kind);
 		}
 	}
 }

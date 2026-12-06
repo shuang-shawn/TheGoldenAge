@@ -14,6 +14,7 @@
 #include "ModuleBindings/ReducerBase.g.h"
 #include "ModuleBindings/Reducers/CancelLootChest.g.h"
 #include "ModuleBindings/Reducers/ClearLootChests.g.h"
+#include "ModuleBindings/Reducers/ClearMonsters.g.h"
 #include "ModuleBindings/Reducers/CompleteLootChest.g.h"
 #include "ModuleBindings/Reducers/DamageMonster.g.h"
 #include "ModuleBindings/Reducers/DamagePlayer.g.h"
@@ -28,6 +29,7 @@
 #include "ModuleBindings/Reducers/SetLootChestRarity.g.h"
 #include "ModuleBindings/Reducers/SetPlayerTyping.g.h"
 #include "ModuleBindings/Reducers/SpawnLootChest.g.h"
+#include "ModuleBindings/Reducers/SpawnMonster.g.h"
 #include "ModuleBindings/Reducers/StartLootChest.g.h"
 #include "ModuleBindings/Reducers/UpdatePlayerTransform.g.h"
 #include "ModuleBindings/Types/ChatMessageType.g.h"
@@ -126,6 +128,7 @@ enum class EReducerTag : uint8
 {
     CancelLootChest,
     ClearLootChests,
+    ClearMonsters,
     CompleteLootChest,
     DamageMonster,
     DamagePlayer,
@@ -140,6 +143,7 @@ enum class EReducerTag : uint8
     SetLootChestRarity,
     SetPlayerTyping,
     SpawnLootChest,
+    SpawnMonster,
     StartLootChest,
     UpdatePlayerTransform
 };
@@ -153,7 +157,7 @@ public:
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
     EReducerTag Tag = static_cast<EReducerTag>(0);
 
-    TVariant<FCancelLootChestArgs, FClearLootChestsArgs, FCompleteLootChestArgs, FDamageMonsterArgs, FDamagePlayerArgs, FEnsureMonsterTickArgs, FFailLootChestArgs, FLoginArgs, FMonsterAttackPlayerArgs, FSeedLootChestsArgs, FSeedMonstersArgs, FSendChatArgs, FSendCommPingArgs, FSetLootChestRarityArgs, FSetPlayerTypingArgs, FSpawnLootChestArgs, FStartLootChestArgs, FUpdatePlayerTransformArgs> Data;
+    TVariant<FCancelLootChestArgs, FClearLootChestsArgs, FClearMonstersArgs, FCompleteLootChestArgs, FDamageMonsterArgs, FDamagePlayerArgs, FEnsureMonsterTickArgs, FFailLootChestArgs, FLoginArgs, FMonsterAttackPlayerArgs, FSeedLootChestsArgs, FSeedMonstersArgs, FSendChatArgs, FSendCommPingArgs, FSetLootChestRarityArgs, FSetPlayerTypingArgs, FSpawnLootChestArgs, FSpawnMonsterArgs, FStartLootChestArgs, FUpdatePlayerTransformArgs> Data;
 
     // Optional metadata
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
@@ -191,6 +195,22 @@ public:
     {
         ensureMsgf(IsClearLootChests(), TEXT("Reducer does not hold ClearLootChests!"));
         return Data.Get<FClearLootChestsArgs>();
+    }
+
+    static FReducer ClearMonsters(const FClearMonstersArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::ClearMonsters;
+        Out.Data.Set<FClearMonstersArgs>(Value);
+        Out.ReducerName = TEXT("clear_monsters");
+        return Out;
+    }
+
+    FORCEINLINE bool IsClearMonsters() const { return Tag == EReducerTag::ClearMonsters; }
+    FORCEINLINE FClearMonstersArgs GetAsClearMonsters() const
+    {
+        ensureMsgf(IsClearMonsters(), TEXT("Reducer does not hold ClearMonsters!"));
+        return Data.Get<FClearMonstersArgs>();
     }
 
     static FReducer CompleteLootChest(const FCompleteLootChestArgs& Value)
@@ -417,6 +437,22 @@ public:
         return Data.Get<FSpawnLootChestArgs>();
     }
 
+    static FReducer SpawnMonster(const FSpawnMonsterArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::SpawnMonster;
+        Out.Data.Set<FSpawnMonsterArgs>(Value);
+        Out.ReducerName = TEXT("spawn_monster");
+        return Out;
+    }
+
+    FORCEINLINE bool IsSpawnMonster() const { return Tag == EReducerTag::SpawnMonster; }
+    FORCEINLINE FSpawnMonsterArgs GetAsSpawnMonster() const
+    {
+        ensureMsgf(IsSpawnMonster(), TEXT("Reducer does not hold SpawnMonster!"));
+        return Data.Get<FSpawnMonsterArgs>();
+    }
+
     static FReducer StartLootChest(const FStartLootChestArgs& Value)
     {
         FReducer Out;
@@ -458,6 +494,8 @@ public:
             return GetAsCancelLootChest() == Other.GetAsCancelLootChest();
         case EReducerTag::ClearLootChests:
             return GetAsClearLootChests() == Other.GetAsClearLootChests();
+        case EReducerTag::ClearMonsters:
+            return GetAsClearMonsters() == Other.GetAsClearMonsters();
         case EReducerTag::CompleteLootChest:
             return GetAsCompleteLootChest() == Other.GetAsCompleteLootChest();
         case EReducerTag::DamageMonster:
@@ -486,6 +524,8 @@ public:
             return GetAsSetPlayerTyping() == Other.GetAsSetPlayerTyping();
         case EReducerTag::SpawnLootChest:
             return GetAsSpawnLootChest() == Other.GetAsSpawnLootChest();
+        case EReducerTag::SpawnMonster:
+            return GetAsSpawnMonster() == Other.GetAsSpawnMonster();
         case EReducerTag::StartLootChest:
             return GetAsStartLootChest() == Other.GetAsStartLootChest();
         case EReducerTag::UpdatePlayerTransform:
@@ -527,6 +567,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FClearLootChestsArgs GetAsClearLootChests(const FReducer& Reducer) {
         return Reducer.GetAsClearLootChests();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer ClearMonsters(const FClearMonstersArgs& Value) {
+        return FReducer::ClearMonsters(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsClearMonsters(const FReducer& Reducer) { return Reducer.IsClearMonsters(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FClearMonstersArgs GetAsClearMonsters(const FReducer& Reducer) {
+        return Reducer.GetAsClearMonsters();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -709,6 +762,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FSpawnLootChestArgs GetAsSpawnLootChest(const FReducer& Reducer) {
         return Reducer.GetAsSpawnLootChest();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer SpawnMonster(const FSpawnMonsterArgs& Value) {
+        return FReducer::SpawnMonster(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsSpawnMonster(const FReducer& Reducer) { return Reducer.IsSpawnMonster(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FSpawnMonsterArgs GetAsSpawnMonster(const FReducer& Reducer) {
+        return Reducer.GetAsSpawnMonster();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -1202,6 +1268,19 @@ public:
     bool InvokeClearLootChests(const FReducerEventContext& Context, const UClearLootChestsReducer* Args);
     bool InvokeClearLootChestsWithArgs(const FReducerEventContext& Context, const FClearLootChestsArgs& Args);
 
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+        FClearMonstersHandler,
+        const FReducerEventContext&, Context
+    );
+    UPROPERTY(BlueprintAssignable, Category="SpacetimeDB")
+    FClearMonstersHandler OnClearMonsters;
+
+    UFUNCTION(BlueprintCallable, Category="SpacetimeDB")
+    void ClearMonsters();
+
+    bool InvokeClearMonsters(const FReducerEventContext& Context, const UClearMonstersReducer* Args);
+    bool InvokeClearMonstersWithArgs(const FReducerEventContext& Context, const FClearMonstersArgs& Args);
+
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
         FCompleteLootChestHandler,
         const FReducerEventContext&, Context,
@@ -1402,6 +1481,20 @@ public:
 
     bool InvokeSpawnLootChest(const FReducerEventContext& Context, const USpawnLootChestReducer* Args);
     bool InvokeSpawnLootChestWithArgs(const FReducerEventContext& Context, const FSpawnLootChestArgs& Args);
+
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+        FSpawnMonsterHandler,
+        const FReducerEventContext&, Context,
+        uint8, Kind
+    );
+    UPROPERTY(BlueprintAssignable, Category="SpacetimeDB")
+    FSpawnMonsterHandler OnSpawnMonster;
+
+    UFUNCTION(BlueprintCallable, Category="SpacetimeDB")
+    void SpawnMonster(const uint8 Kind);
+
+    bool InvokeSpawnMonster(const FReducerEventContext& Context, const USpawnMonsterReducer* Args);
+    bool InvokeSpawnMonsterWithArgs(const FReducerEventContext& Context, const FSpawnMonsterArgs& Args);
 
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
         FStartLootChestHandler,

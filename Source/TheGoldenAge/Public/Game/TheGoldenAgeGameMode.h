@@ -16,7 +16,11 @@ class THEGOLDENAGE_API ATheGoldenAgeGameMode : public AGameModeBase
 public:
 	ATheGoldenAgeGameMode();
 
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual void RestartPlayer(AController* NewPlayer) override;
+
+	/** Uses BP_LavaChest when the constructor lookup ran before that Blueprint was a child of the C++ chest. */
+	void ResolveLootChestClass();
 
 	/** Spawned for player role Hero. Hard reference so a packaged build cooks the Blueprint. */
 	UPROPERTY(EditDefaultsOnly, Category = "Spacetime")

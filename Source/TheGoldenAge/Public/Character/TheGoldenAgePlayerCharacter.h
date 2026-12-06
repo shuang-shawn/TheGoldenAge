@@ -93,6 +93,9 @@ public:
 	void SpawnLegendaryChest(const struct FInputActionValue& Value);
 	void SpawnCustomChest(const struct FInputActionValue& Value);
 	void ClearChests(const struct FInputActionValue& Value);
+	void ClearMonsters(const struct FInputActionValue& Value);
+	void SpawnGhostFish(const struct FInputActionValue& Value);
+	void SpawnChestMonster(const struct FInputActionValue& Value);
 
 	/** Called by a loot chest when a local mini-game round begins or ends. */
 	void NotifyChestMinigameStarted(ATheGoldenAgeLootChest* Chest);
@@ -225,6 +228,15 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> ClearChestsAction;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> ClearMonstersAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SpawnGhostFishAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SpawnChestMonsterAction;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Movement")
 	float MinMovingSpeed = 10.f;
 
@@ -319,6 +331,7 @@ protected:
 	void ApplyLocalCommWheelSelection(const FString& SelectionText);
 	void TryInteractWithNearestChest();
 	void SpawnAdminChest(uint8 Rarity);
+	void SpawnAdminMonster(uint8 Kind);
 	static ETheGoldenAgeChestArrowDirection ResolveChestDirectionFromMove(const FVector2D& MovementVector);
 	void HandleChestMinigameMove(const FVector2D& MovementVector);
 

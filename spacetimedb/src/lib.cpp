@@ -255,6 +255,7 @@ constexpr int64_t kPlayerRespawnDelayMillis = 1000;
 constexpr int64_t kMonsterRespawnDelayMillis = 1000;
 constexpr int64_t kLootChestResetDelayMillis = 10000;
 constexpr float kLootChestInteractRadius = 350.f;
+constexpr uint8_t kPlayerRoleExplorer = 1;
 constexpr float kAdminChestForwardDistance = 200.f;
 constexpr float kPlayerCapsuleHalfHeight = 96.f;
 constexpr uint8_t kLootChestOutcomeNone = 0;
@@ -967,6 +968,11 @@ SPACETIMEDB_REDUCER(start_loot_chest, ReducerContext ctx, uint64_t chest_id)
         return Err("Dead");
     }
 
+    if (PlayerRow->role != kPlayerRoleExplorer && !PlayerRow->is_admin)
+    {
+        return Err("Only an explorer can unlock a chest");
+    }
+
     auto Chest = ctx.db[loot_chest_id].find(chest_id);
     if (!Chest)
     {
@@ -1622,6 +1628,86 @@ SPACETIMEDB_REDUCER(clear_loot_chests, ReducerContext ctx)
     ctx.db[loot_chest].clear();
     ctx.db[loot_chest_claim].clear();
     ctx.db[loot_chest_reset_timer].clear();
+    return Ok();
+}
+
+// Admin-only. Kind 0 is the Chest Monster, kind 1 is the Ghost Fish.
+// The actor is placed 200 cm along the caller's facing, 70 cm above the ground, matching the seeded monsters.
+SPACETIMEDB_REDUCER(spawn_monster, ReducerContext ctx, uint8_t kind)
+{
+    if (!ctx.connection_id)
+    {
+        return Err("Not logged in");
+    }
+
+    const auto Session = ctx.db[player_session_connection_id].find(*ctx.connection_id);
+    if (!Session)
+    {
+        return Err("Not logged in");
+    }
+
+    auto PlayerRow = ctx.db[player_name].find(Session->name);
+    if (!PlayerRow || !PlayerRow->online)
+    {
+        return Err("Not logged in");
+    }
+
+    if (!PlayerRow->is_admin)
+    {
+        return Err("Not an admin");
+    }
+
+    if (kind > 1)
+    {
+        return Err("Invalid monster kind");
+    }
+
+    const float YawRad = PlayerRow->rotation.yaw * (3.14159265f / 180.f);
+    const DbVector3 Position{
+        PlayerRow->position.x + std::cos(YawRad) * kAdminChestForwardDistance,
+        PlayerRow->position.y + std::sin(YawRad) * kAdminChestForwardDistance,
+        PlayerRow->position.z - kPlayerCapsuleHalfHeight + 70.f
+    };
+
+    if (!std::isfinite(Position.x) || !std::isfinite(Position.y) || !std::isfinite(Position.z))
+    {
+        return Err("Invalid spawn position");
+    }
+
+    const DbRotator Rotation{0.f, PlayerRow->rotation.yaw, 0.f};
+    ctx.db[monster].insert(MakeMonster(kind, Position, Rotation, ctx.timestamp));
+    return Ok();
+}
+
+// Admin-only. Deletes every monster. Pending respawns and hit cooldowns go with them.
+// The chase timer stays so a later spawn still moves.
+SPACETIMEDB_REDUCER(clear_monsters, ReducerContext ctx)
+{
+    if (!ctx.connection_id)
+    {
+        return Err("Not logged in");
+    }
+
+    const auto Session = ctx.db[player_session_connection_id].find(*ctx.connection_id);
+    if (!Session)
+    {
+        return Err("Not logged in");
+    }
+
+    auto PlayerRow = ctx.db[player_name].find(Session->name);
+    if (!PlayerRow || !PlayerRow->online)
+    {
+        return Err("Not logged in");
+    }
+
+    if (!PlayerRow->is_admin)
+    {
+        return Err("Not an admin");
+    }
+
+    ctx.db[monster].clear();
+    ctx.db[monster_respawn_timer].clear();
+    ctx.db[monster_attack_hit_cooldown].clear();
     return Ok();
 }
 

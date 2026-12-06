@@ -11,7 +11,7 @@ class UWidgetComponent;
 
 /**
  * Shared monster base. The server decides position, facing, and attack flags.
- * This actor only renders the subscribed row. Role tags still decide who can see it.
+ * This actor only renders the subscribed row. Role tags decide who can see it. An admin sees every monster.
  */
 UCLASS(Abstract)
 class THEGOLDENAGE_API ATheGoldenAgeMonster : public ACharacter
@@ -35,7 +35,7 @@ public:
 
 	/**
 	 * Shows or hides monster-tagged actors for the local viewer.
-	 * A Hero sees Ghost. An Explorer sees Trap.
+	 * A Hero sees Ghost. An Explorer sees Trap. An admin sees every monster.
 	 * Pass the possessed pawn: Possess assigns the controller pawn only after PossessedBy returns.
 	 */
 	static void ApplyLocalViewerVisibility(UWorld* World, const APawn* Viewer = nullptr);

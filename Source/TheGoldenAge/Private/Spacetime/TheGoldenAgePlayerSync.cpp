@@ -1015,6 +1015,26 @@ void UTheGoldenAgePlayerSync::RequestClearLootChests()
 	Conn->Reducers->ClearLootChests();
 }
 
+void UTheGoldenAgePlayerSync::RequestClearMonsters()
+{
+	if (!bLocalIsAdmin || !Conn || !Conn->Reducers || !bLoggedIn)
+	{
+		return;
+	}
+
+	Conn->Reducers->ClearMonsters();
+}
+
+void UTheGoldenAgePlayerSync::RequestSpawnMonster(uint8 Kind)
+{
+	if (!bLocalIsAdmin || !Conn || !Conn->Reducers || !bLoggedIn || Kind > 1)
+	{
+		return;
+	}
+
+	Conn->Reducers->SpawnMonster(Kind);
+}
+
 void UTheGoldenAgePlayerSync::NoteLocalAdmin(bool bIsAdmin)
 {
 	bLocalIsAdmin = bIsAdmin;
@@ -1045,7 +1065,7 @@ void UTheGoldenAgePlayerSync::ShowLocalAdminNotice()
 	bLocalAdminNoticeShown = true;
 	ChatWidget->AppendChatMessage(
 		TEXT("Server"),
-		TEXT("You are an admin. Press 7 for a common chest, 8 rare, 9 legendary, 0 custom, and - to erase every chest."));
+		TEXT("You are an admin. Press 7 for a common chest, 8 rare, 9 legendary, 0 custom, - to erase every chest, O for a Ghost Fish, P for a Chest Monster, and [ to erase every monster."));
 }
 
 void UTheGoldenAgePlayerSync::SetLocalPlayerTyping(bool bTyping)
