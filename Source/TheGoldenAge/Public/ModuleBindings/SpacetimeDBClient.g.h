@@ -12,19 +12,25 @@
 #include "Connection/Subscription.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "ModuleBindings/ReducerBase.g.h"
+#include "ModuleBindings/Reducers/CancelLootChest.g.h"
+#include "ModuleBindings/Reducers/CompleteLootChest.g.h"
 #include "ModuleBindings/Reducers/DamageMonster.g.h"
 #include "ModuleBindings/Reducers/DamagePlayer.g.h"
 #include "ModuleBindings/Reducers/EnsureMonsterTick.g.h"
+#include "ModuleBindings/Reducers/FailLootChest.g.h"
 #include "ModuleBindings/Reducers/Login.g.h"
 #include "ModuleBindings/Reducers/MonsterAttackPlayer.g.h"
+#include "ModuleBindings/Reducers/SeedLootChests.g.h"
 #include "ModuleBindings/Reducers/SeedMonsters.g.h"
 #include "ModuleBindings/Reducers/SendChat.g.h"
 #include "ModuleBindings/Reducers/SendCommPing.g.h"
+#include "ModuleBindings/Reducers/StartLootChest.g.h"
 #include "ModuleBindings/Reducers/UpdatePlayerTransform.g.h"
 #include "ModuleBindings/Types/ChatMessageType.g.h"
 #include "ModuleBindings/Types/CommPingType.g.h"
 #include "ModuleBindings/Types/DbRotatorType.g.h"
 #include "ModuleBindings/Types/DbVector3Type.g.h"
+#include "ModuleBindings/Types/LootChestType.g.h"
 #include "ModuleBindings/Types/MonsterType.g.h"
 #include "ModuleBindings/Types/PlayerType.g.h"
 #include "QueryBuilder/query_builder.h"
@@ -42,6 +48,7 @@ class USubscriptionHandle;
 /** Forward declaration for tables */
 class UChatMessageTable;
 class UCommPingTable;
+class ULootChestTable;
 class UMonsterTable;
 class UPlayerTable;
 /***/
@@ -113,14 +120,19 @@ private:
 UENUM(BlueprintType, Category = "SpacetimeDB")
 enum class EReducerTag : uint8
 {
+    CancelLootChest,
+    CompleteLootChest,
     DamageMonster,
     DamagePlayer,
     EnsureMonsterTick,
+    FailLootChest,
     Login,
     MonsterAttackPlayer,
+    SeedLootChests,
     SeedMonsters,
     SendChat,
     SendCommPing,
+    StartLootChest,
     UpdatePlayerTransform
 };
 
@@ -133,13 +145,45 @@ public:
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
     EReducerTag Tag = static_cast<EReducerTag>(0);
 
-    TVariant<FDamageMonsterArgs, FDamagePlayerArgs, FEnsureMonsterTickArgs, FLoginArgs, FMonsterAttackPlayerArgs, FSeedMonstersArgs, FSendChatArgs, FSendCommPingArgs, FUpdatePlayerTransformArgs> Data;
+    TVariant<FCancelLootChestArgs, FCompleteLootChestArgs, FDamageMonsterArgs, FDamagePlayerArgs, FEnsureMonsterTickArgs, FFailLootChestArgs, FLoginArgs, FMonsterAttackPlayerArgs, FSeedLootChestsArgs, FSeedMonstersArgs, FSendChatArgs, FSendCommPingArgs, FStartLootChestArgs, FUpdatePlayerTransformArgs> Data;
 
     // Optional metadata
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
     FString ReducerName;
     uint32 ReducerId = 0;
     uint32 RequestId = 0;
+
+    static FReducer CancelLootChest(const FCancelLootChestArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::CancelLootChest;
+        Out.Data.Set<FCancelLootChestArgs>(Value);
+        Out.ReducerName = TEXT("cancel_loot_chest");
+        return Out;
+    }
+
+    FORCEINLINE bool IsCancelLootChest() const { return Tag == EReducerTag::CancelLootChest; }
+    FORCEINLINE FCancelLootChestArgs GetAsCancelLootChest() const
+    {
+        ensureMsgf(IsCancelLootChest(), TEXT("Reducer does not hold CancelLootChest!"));
+        return Data.Get<FCancelLootChestArgs>();
+    }
+
+    static FReducer CompleteLootChest(const FCompleteLootChestArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::CompleteLootChest;
+        Out.Data.Set<FCompleteLootChestArgs>(Value);
+        Out.ReducerName = TEXT("complete_loot_chest");
+        return Out;
+    }
+
+    FORCEINLINE bool IsCompleteLootChest() const { return Tag == EReducerTag::CompleteLootChest; }
+    FORCEINLINE FCompleteLootChestArgs GetAsCompleteLootChest() const
+    {
+        ensureMsgf(IsCompleteLootChest(), TEXT("Reducer does not hold CompleteLootChest!"));
+        return Data.Get<FCompleteLootChestArgs>();
+    }
 
     static FReducer DamageMonster(const FDamageMonsterArgs& Value)
     {
@@ -189,6 +233,22 @@ public:
         return Data.Get<FEnsureMonsterTickArgs>();
     }
 
+    static FReducer FailLootChest(const FFailLootChestArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::FailLootChest;
+        Out.Data.Set<FFailLootChestArgs>(Value);
+        Out.ReducerName = TEXT("fail_loot_chest");
+        return Out;
+    }
+
+    FORCEINLINE bool IsFailLootChest() const { return Tag == EReducerTag::FailLootChest; }
+    FORCEINLINE FFailLootChestArgs GetAsFailLootChest() const
+    {
+        ensureMsgf(IsFailLootChest(), TEXT("Reducer does not hold FailLootChest!"));
+        return Data.Get<FFailLootChestArgs>();
+    }
+
     static FReducer Login(const FLoginArgs& Value)
     {
         FReducer Out;
@@ -219,6 +279,22 @@ public:
     {
         ensureMsgf(IsMonsterAttackPlayer(), TEXT("Reducer does not hold MonsterAttackPlayer!"));
         return Data.Get<FMonsterAttackPlayerArgs>();
+    }
+
+    static FReducer SeedLootChests(const FSeedLootChestsArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::SeedLootChests;
+        Out.Data.Set<FSeedLootChestsArgs>(Value);
+        Out.ReducerName = TEXT("seed_loot_chests");
+        return Out;
+    }
+
+    FORCEINLINE bool IsSeedLootChests() const { return Tag == EReducerTag::SeedLootChests; }
+    FORCEINLINE FSeedLootChestsArgs GetAsSeedLootChests() const
+    {
+        ensureMsgf(IsSeedLootChests(), TEXT("Reducer does not hold SeedLootChests!"));
+        return Data.Get<FSeedLootChestsArgs>();
     }
 
     static FReducer SeedMonsters(const FSeedMonstersArgs& Value)
@@ -269,6 +345,22 @@ public:
         return Data.Get<FSendCommPingArgs>();
     }
 
+    static FReducer StartLootChest(const FStartLootChestArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::StartLootChest;
+        Out.Data.Set<FStartLootChestArgs>(Value);
+        Out.ReducerName = TEXT("start_loot_chest");
+        return Out;
+    }
+
+    FORCEINLINE bool IsStartLootChest() const { return Tag == EReducerTag::StartLootChest; }
+    FORCEINLINE FStartLootChestArgs GetAsStartLootChest() const
+    {
+        ensureMsgf(IsStartLootChest(), TEXT("Reducer does not hold StartLootChest!"));
+        return Data.Get<FStartLootChestArgs>();
+    }
+
     static FReducer UpdatePlayerTransform(const FUpdatePlayerTransformArgs& Value)
     {
         FReducer Out;
@@ -290,22 +382,32 @@ public:
         if (Tag != Other.Tag || ReducerId != Other.ReducerId || RequestId != Other.RequestId || ReducerName != Other.ReducerName) return false;
         switch (Tag)
         {
+        case EReducerTag::CancelLootChest:
+            return GetAsCancelLootChest() == Other.GetAsCancelLootChest();
+        case EReducerTag::CompleteLootChest:
+            return GetAsCompleteLootChest() == Other.GetAsCompleteLootChest();
         case EReducerTag::DamageMonster:
             return GetAsDamageMonster() == Other.GetAsDamageMonster();
         case EReducerTag::DamagePlayer:
             return GetAsDamagePlayer() == Other.GetAsDamagePlayer();
         case EReducerTag::EnsureMonsterTick:
             return GetAsEnsureMonsterTick() == Other.GetAsEnsureMonsterTick();
+        case EReducerTag::FailLootChest:
+            return GetAsFailLootChest() == Other.GetAsFailLootChest();
         case EReducerTag::Login:
             return GetAsLogin() == Other.GetAsLogin();
         case EReducerTag::MonsterAttackPlayer:
             return GetAsMonsterAttackPlayer() == Other.GetAsMonsterAttackPlayer();
+        case EReducerTag::SeedLootChests:
+            return GetAsSeedLootChests() == Other.GetAsSeedLootChests();
         case EReducerTag::SeedMonsters:
             return GetAsSeedMonsters() == Other.GetAsSeedMonsters();
         case EReducerTag::SendChat:
             return GetAsSendChat() == Other.GetAsSendChat();
         case EReducerTag::SendCommPing:
             return GetAsSendCommPing() == Other.GetAsSendCommPing();
+        case EReducerTag::StartLootChest:
+            return GetAsStartLootChest() == Other.GetAsStartLootChest();
         case EReducerTag::UpdatePlayerTransform:
             return GetAsUpdatePlayerTransform() == Other.GetAsUpdatePlayerTransform();
         default: return false;
@@ -320,6 +422,32 @@ class THEGOLDENAGE_API UReducerBpLib : public UBlueprintFunctionLibrary
     GENERATED_BODY()
 
 private:
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer CancelLootChest(const FCancelLootChestArgs& Value) {
+        return FReducer::CancelLootChest(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsCancelLootChest(const FReducer& Reducer) { return Reducer.IsCancelLootChest(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FCancelLootChestArgs GetAsCancelLootChest(const FReducer& Reducer) {
+        return Reducer.GetAsCancelLootChest();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer CompleteLootChest(const FCompleteLootChestArgs& Value) {
+        return FReducer::CompleteLootChest(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsCompleteLootChest(const FReducer& Reducer) { return Reducer.IsCompleteLootChest(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FCompleteLootChestArgs GetAsCompleteLootChest(const FReducer& Reducer) {
+        return Reducer.GetAsCompleteLootChest();
+    }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
     static FReducer DamageMonster(const FDamageMonsterArgs& Value) {
@@ -361,6 +489,19 @@ private:
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer FailLootChest(const FFailLootChestArgs& Value) {
+        return FReducer::FailLootChest(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsFailLootChest(const FReducer& Reducer) { return Reducer.IsFailLootChest(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FFailLootChestArgs GetAsFailLootChest(const FReducer& Reducer) {
+        return Reducer.GetAsFailLootChest();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
     static FReducer Login(const FLoginArgs& Value) {
         return FReducer::Login(Value);
     }
@@ -384,6 +525,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FMonsterAttackPlayerArgs GetAsMonsterAttackPlayer(const FReducer& Reducer) {
         return Reducer.GetAsMonsterAttackPlayer();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer SeedLootChests(const FSeedLootChestsArgs& Value) {
+        return FReducer::SeedLootChests(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsSeedLootChests(const FReducer& Reducer) { return Reducer.IsSeedLootChests(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FSeedLootChestsArgs GetAsSeedLootChests(const FReducer& Reducer) {
+        return Reducer.GetAsSeedLootChests();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -423,6 +577,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FSendCommPingArgs GetAsSendCommPing(const FReducer& Reducer) {
         return Reducer.GetAsSendCommPing();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer StartLootChest(const FStartLootChestArgs& Value) {
+        return FReducer::StartLootChest(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsStartLootChest(const FReducer& Reducer) { return Reducer.IsStartLootChest(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FStartLootChestArgs GetAsStartLootChest(const FReducer& Reducer) {
+        return Reducer.GetAsStartLootChest();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -858,6 +1025,9 @@ public:
     UCommPingTable* CommPing;
 
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
+    ULootChestTable* LootChest;
+
+    UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
     UMonsterTable* Monster;
 
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
@@ -872,6 +1042,34 @@ class THEGOLDENAGE_API URemoteReducers : public UObject
     GENERATED_BODY()
 
 public:
+
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+        FCancelLootChestHandler,
+        const FReducerEventContext&, Context,
+        uint64, ChestId
+    );
+    // NOTE: Not exposed to Blueprint because uint64 types are not Blueprint-compatible
+    FCancelLootChestHandler OnCancelLootChest;
+
+    // NOTE: Not exposed to Blueprint because uint64 types are not Blueprint-compatible
+    void CancelLootChest(const uint64 ChestId);
+
+    bool InvokeCancelLootChest(const FReducerEventContext& Context, const UCancelLootChestReducer* Args);
+    bool InvokeCancelLootChestWithArgs(const FReducerEventContext& Context, const FCancelLootChestArgs& Args);
+
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+        FCompleteLootChestHandler,
+        const FReducerEventContext&, Context,
+        uint64, ChestId
+    );
+    // NOTE: Not exposed to Blueprint because uint64 types are not Blueprint-compatible
+    FCompleteLootChestHandler OnCompleteLootChest;
+
+    // NOTE: Not exposed to Blueprint because uint64 types are not Blueprint-compatible
+    void CompleteLootChest(const uint64 ChestId);
+
+    bool InvokeCompleteLootChest(const FReducerEventContext& Context, const UCompleteLootChestReducer* Args);
+    bool InvokeCompleteLootChestWithArgs(const FReducerEventContext& Context, const FCompleteLootChestArgs& Args);
 
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(
         FDamageMonsterHandler,
@@ -915,6 +1113,20 @@ public:
     bool InvokeEnsureMonsterTick(const FReducerEventContext& Context, const UEnsureMonsterTickReducer* Args);
     bool InvokeEnsureMonsterTickWithArgs(const FReducerEventContext& Context, const FEnsureMonsterTickArgs& Args);
 
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+        FFailLootChestHandler,
+        const FReducerEventContext&, Context,
+        uint64, ChestId
+    );
+    // NOTE: Not exposed to Blueprint because uint64 types are not Blueprint-compatible
+    FFailLootChestHandler OnFailLootChest;
+
+    // NOTE: Not exposed to Blueprint because uint64 types are not Blueprint-compatible
+    void FailLootChest(const uint64 ChestId);
+
+    bool InvokeFailLootChest(const FReducerEventContext& Context, const UFailLootChestReducer* Args);
+    bool InvokeFailLootChestWithArgs(const FReducerEventContext& Context, const FFailLootChestArgs& Args);
+
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(
         FLoginHandler,
         const FReducerEventContext&, Context,
@@ -944,6 +1156,19 @@ public:
 
     bool InvokeMonsterAttackPlayer(const FReducerEventContext& Context, const UMonsterAttackPlayerReducer* Args);
     bool InvokeMonsterAttackPlayerWithArgs(const FReducerEventContext& Context, const FMonsterAttackPlayerArgs& Args);
+
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+        FSeedLootChestsHandler,
+        const FReducerEventContext&, Context
+    );
+    UPROPERTY(BlueprintAssignable, Category="SpacetimeDB")
+    FSeedLootChestsHandler OnSeedLootChests;
+
+    UFUNCTION(BlueprintCallable, Category="SpacetimeDB")
+    void SeedLootChests();
+
+    bool InvokeSeedLootChests(const FReducerEventContext& Context, const USeedLootChestsReducer* Args);
+    bool InvokeSeedLootChestsWithArgs(const FReducerEventContext& Context, const FSeedLootChestsArgs& Args);
 
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
         FSeedMonstersHandler,
@@ -989,6 +1214,20 @@ public:
 
     bool InvokeSendCommPing(const FReducerEventContext& Context, const USendCommPingReducer* Args);
     bool InvokeSendCommPingWithArgs(const FReducerEventContext& Context, const FSendCommPingArgs& Args);
+
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+        FStartLootChestHandler,
+        const FReducerEventContext&, Context,
+        uint64, ChestId
+    );
+    // NOTE: Not exposed to Blueprint because uint64 types are not Blueprint-compatible
+    FStartLootChestHandler OnStartLootChest;
+
+    // NOTE: Not exposed to Blueprint because uint64 types are not Blueprint-compatible
+    void StartLootChest(const uint64 ChestId);
+
+    bool InvokeStartLootChest(const FReducerEventContext& Context, const UStartLootChestReducer* Args);
+    bool InvokeStartLootChestWithArgs(const FReducerEventContext& Context, const FStartLootChestArgs& Args);
 
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(
         FUpdatePlayerTransformHandler,
@@ -1043,6 +1282,8 @@ struct THEGOLDENAGE_API FChatMessageCols;
 struct THEGOLDENAGE_API FChatMessageIxCols;
 struct THEGOLDENAGE_API FCommPingCols;
 struct THEGOLDENAGE_API FCommPingIxCols;
+struct THEGOLDENAGE_API FLootChestCols;
+struct THEGOLDENAGE_API FLootChestIxCols;
 struct THEGOLDENAGE_API FMonsterCols;
 struct THEGOLDENAGE_API FMonsterIxCols;
 struct THEGOLDENAGE_API FPlayerCols;
@@ -1085,6 +1326,33 @@ struct THEGOLDENAGE_API FCommPingIxCols
  {}
 
 };
+
+struct THEGOLDENAGE_API FLootChestCols
+{
+    explicit FLootChestCols(const char* TableName)
+        : Id(TableName, "id"), Position(TableName, "position"), IsOpen(TableName, "is_open"), SolverName(TableName, "solver_name"), Outcome(TableName, "outcome"), UpdatedAt(TableName, "updated_at") {}
+
+    ::SpacetimeDB::query_builder::Col<FLootChestType, uint64> Id;
+    ::SpacetimeDB::query_builder::Col<FLootChestType, FDbVector3Type> Position;
+    ::SpacetimeDB::query_builder::Col<FLootChestType, bool> IsOpen;
+    ::SpacetimeDB::query_builder::Col<FLootChestType, FString> SolverName;
+    ::SpacetimeDB::query_builder::Col<FLootChestType, uint8> Outcome;
+    ::SpacetimeDB::query_builder::Col<FLootChestType, FSpacetimeDBTimestamp> UpdatedAt;
+};
+
+struct THEGOLDENAGE_API FLootChestIxCols
+{
+    explicit FLootChestIxCols(const char* TableName)
+        : Id(TableName, "id") {}
+
+    ::SpacetimeDB::query_builder::IxCol<FLootChestType, uint64> Id;
+};
+
+namespace SpacetimeDB::query_builder
+{
+    template<>
+    struct CanBeLookupTable<Table<FLootChestType, FLootChestCols, FLootChestIxCols>> : std::true_type {};
+}
 
 struct THEGOLDENAGE_API FMonsterCols
 {
@@ -1155,6 +1423,7 @@ struct THEGOLDENAGE_API FFrom
 {
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FChatMessageType, FChatMessageCols, FChatMessageIxCols> ChatMessage() const { return ::SpacetimeDB::query_builder::Table<FChatMessageType, FChatMessageCols, FChatMessageIxCols>("chat_message", FChatMessageCols("chat_message"), FChatMessageIxCols("chat_message")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FCommPingType, FCommPingCols, FCommPingIxCols> CommPing() const { return ::SpacetimeDB::query_builder::Table<FCommPingType, FCommPingCols, FCommPingIxCols>("comm_ping", FCommPingCols("comm_ping"), FCommPingIxCols("comm_ping")); }
+    [[nodiscard]] ::SpacetimeDB::query_builder::Table<FLootChestType, FLootChestCols, FLootChestIxCols> LootChest() const { return ::SpacetimeDB::query_builder::Table<FLootChestType, FLootChestCols, FLootChestIxCols>("loot_chest", FLootChestCols("loot_chest"), FLootChestIxCols("loot_chest")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FMonsterType, FMonsterCols, FMonsterIxCols> Monster() const { return ::SpacetimeDB::query_builder::Table<FMonsterType, FMonsterCols, FMonsterIxCols>("monster", FMonsterCols("monster"), FMonsterIxCols("monster")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FPlayerType, FPlayerCols, FPlayerIxCols> Player() const { return ::SpacetimeDB::query_builder::Table<FPlayerType, FPlayerCols, FPlayerIxCols>("player", FPlayerCols("player"), FPlayerIxCols("player")); }
 };
@@ -1168,6 +1437,7 @@ struct THEGOLDENAGE_API FQueryBuilder
         TArray<FString> Sql;
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.ChatMessage().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.CommPing().into_sql().c_str())));
+        Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.LootChest().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.Monster().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.Player().into_sql().c_str())));
         return Sql;
@@ -1212,6 +1482,18 @@ struct THEGOLDENAGE_API FChatMessageQuery
 
 USTRUCT(BlueprintType)
 struct THEGOLDENAGE_API FCommPingQuery
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString Sql;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString ResultSourceName;
+};
+
+USTRUCT(BlueprintType)
+struct THEGOLDENAGE_API FLootChestQuery
 {
     GENERATED_BODY()
 
@@ -1524,6 +1806,71 @@ public:
 
     UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CommPing", meta=(DisplayName="CommPing Where"))
     static FCommPingQuery CommPingWhere(FCommPingQuery Query, const FBlueprintPredicate& Predicate)
+    {
+        if (Query.ResultSourceName != Predicate.ResultSourceName || Predicate.Sql.IsEmpty())
+        {
+            return Query;
+        }
+        Query.Sql = AppendPredicate(Query.Sql, Predicate.Sql);
+        return Query;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|LootChest", meta=(DisplayName="From LootChest"))
+    static FLootChestQuery FromLootChest()
+    {
+        FLootChestQuery Query;
+        Query.Sql = FString(UTF8_TO_TCHAR(FQueryBuilder().From.LootChest().into_sql().c_str()));
+        Query.ResultSourceName = TEXT("loot_chest");
+        return Query;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|LootChest", meta=(DisplayName="To Query", BlueprintAutocast))
+    static FBlueprintQuery Conv_LootChestQueryToBlueprintQuery(const FLootChestQuery& Query)
+    {
+        FBlueprintQuery GenericQuery;
+        GenericQuery.Sql = Query.Sql;
+        GenericQuery.ResultSourceName = Query.ResultSourceName;
+        return GenericQuery;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|LootChest|Columns", meta=(DisplayName="LootChest IsOpen"))
+    static FBlueprintBoolColumn LootChestIsOpen(const FLootChestQuery& Query)
+    {
+        FBlueprintBoolColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("loot_chest") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("is_open");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|LootChest|Columns", meta=(DisplayName="LootChest SolverName"))
+    static FBlueprintStringColumn LootChestSolverName(const FLootChestQuery& Query)
+    {
+        FBlueprintStringColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("loot_chest") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("solver_name");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|LootChest|Columns", meta=(DisplayName="LootChest Outcome"))
+    static FBlueprintUInt8Column LootChestOutcome(const FLootChestQuery& Query)
+    {
+        FBlueprintUInt8Column Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("loot_chest") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("outcome");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|LootChest|Columns", meta=(DisplayName="LootChest UpdatedAt"))
+    static FBlueprintTimestampColumn LootChestUpdatedAt(const FLootChestQuery& Query)
+    {
+        FBlueprintTimestampColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("loot_chest") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("updated_at");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|LootChest", meta=(DisplayName="LootChest Where"))
+    static FLootChestQuery LootChestWhere(FLootChestQuery Query, const FBlueprintPredicate& Predicate)
     {
         if (Query.ResultSourceName != Predicate.ResultSourceName || Predicate.Sql.IsEmpty())
         {
@@ -2115,6 +2462,8 @@ public:
     USubscriptionBuilder* AddChatMessageQuery(const FChatMessageQuery& Query);
 
     USubscriptionBuilder* AddCommPingQuery(const FCommPingQuery& Query);
+
+    USubscriptionBuilder* AddLootChestQuery(const FLootChestQuery& Query);
 
     USubscriptionBuilder* AddMonsterQuery(const FMonsterQuery& Query);
 

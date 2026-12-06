@@ -2,6 +2,8 @@
 
 #include "Game/TheGoldenAgeGameMode.h"
 
+#include "World/TheGoldenAgeLootChest.h"
+
 #include "Player/TheGoldenAgePlayerController.h"
 
 #include "GameFramework/Controller.h"
@@ -35,6 +37,13 @@ ATheGoldenAgeGameMode::ATheGoldenAgeGameMode()
 	if (GhostFish.Succeeded())
 	{
 		GhostFishClass = GhostFish.Class;
+	}
+
+	LootChestClass = ATheGoldenAgeLootChest::StaticClass();
+	static ConstructorHelpers::FClassFinder<ATheGoldenAgeLootChest> LootChest(TEXT("/Game/_Main/Blueprint/BP_LavaChest"));
+	if (LootChest.Succeeded())
+	{
+		LootChestClass = LootChest.Class;
 	}
 }
 

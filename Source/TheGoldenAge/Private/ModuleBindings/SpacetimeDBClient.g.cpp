@@ -6,6 +6,7 @@
 #include "BSATN/UEBSATNHelpers.h"
 #include "ModuleBindings/Tables/ChatMessageTable.g.h"
 #include "ModuleBindings/Tables/CommPingTable.g.h"
+#include "ModuleBindings/Tables/LootChestTable.g.h"
 #include "ModuleBindings/Tables/MonsterTable.g.h"
 #include "ModuleBindings/Tables/PlayerTable.g.h"
 
@@ -22,6 +23,7 @@ UDbConnection::UDbConnection(const FObjectInitializer& ObjectInitializer) : Supe
 
 	RegisterTable<FChatMessageType, UChatMessageTable, FEventContext>(TEXT("chat_message"), Db->ChatMessage);
 	RegisterTable<FCommPingType, UCommPingTable, FEventContext>(TEXT("comm_ping"), Db->CommPing);
+	RegisterTable<FLootChestType, ULootChestTable, FEventContext>(TEXT("loot_chest"), Db->LootChest);
 	RegisterTable<FMonsterType, UMonsterTable, FEventContext>(TEXT("monster"), Db->Monster);
 	RegisterTable<FPlayerType, UPlayerTable, FEventContext>(TEXT("player"), Db->Player);
 }
@@ -60,6 +62,7 @@ void URemoteTables::Initialize()
 	/** Creating tables */
 	ChatMessage = NewObject<UChatMessageTable>(this);
 	CommPing = NewObject<UCommPingTable>(this);
+	LootChest = NewObject<ULootChestTable>(this);
 	Monster = NewObject<UMonsterTable>(this);
 	Player = NewObject<UPlayerTable>(this);
 	/**/
@@ -67,9 +70,102 @@ void URemoteTables::Initialize()
 	/** Initialization */
 	ChatMessage->PostInitialize();
 	CommPing->PostInitialize();
+	LootChest->PostInitialize();
 	Monster->PostInitialize();
 	Player->PostInitialize();
 	/**/
+}
+
+void URemoteReducers::CancelLootChest(const uint64 ChestId)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FCancelLootChestArgs ReducerArgs(ChestId);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("cancel_loot_chest"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::CancelLootChest(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeCancelLootChest(const FReducerEventContext& Context, const UCancelLootChestReducer* Args)
+{
+    if (!OnCancelLootChest.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for CancelLootChest"));
+        }
+        return false;
+    }
+
+    OnCancelLootChest.Broadcast(Context, Args->ChestId);
+    return true;
+}
+
+bool URemoteReducers::InvokeCancelLootChestWithArgs(const FReducerEventContext& Context, const FCancelLootChestArgs& Args)
+{
+    if (!OnCancelLootChest.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for CancelLootChest"));
+        }
+        return false;
+    }
+
+    OnCancelLootChest.Broadcast(Context, Args.ChestId);
+    return true;
+}
+
+void URemoteReducers::CompleteLootChest(const uint64 ChestId)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FCompleteLootChestArgs ReducerArgs(ChestId);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("complete_loot_chest"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::CompleteLootChest(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeCompleteLootChest(const FReducerEventContext& Context, const UCompleteLootChestReducer* Args)
+{
+    if (!OnCompleteLootChest.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for CompleteLootChest"));
+        }
+        return false;
+    }
+
+    OnCompleteLootChest.Broadcast(Context, Args->ChestId);
+    return true;
+}
+
+bool URemoteReducers::InvokeCompleteLootChestWithArgs(const FReducerEventContext& Context, const FCompleteLootChestArgs& Args)
+{
+    if (!OnCompleteLootChest.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for CompleteLootChest"));
+        }
+        return false;
+    }
+
+    OnCompleteLootChest.Broadcast(Context, Args.ChestId);
+    return true;
 }
 
 void URemoteReducers::DamageMonster(const uint64 TargetId, const float Amount)
@@ -210,6 +306,52 @@ bool URemoteReducers::InvokeEnsureMonsterTickWithArgs(const FReducerEventContext
     return true;
 }
 
+void URemoteReducers::FailLootChest(const uint64 ChestId)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FFailLootChestArgs ReducerArgs(ChestId);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("fail_loot_chest"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::FailLootChest(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeFailLootChest(const FReducerEventContext& Context, const UFailLootChestReducer* Args)
+{
+    if (!OnFailLootChest.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for FailLootChest"));
+        }
+        return false;
+    }
+
+    OnFailLootChest.Broadcast(Context, Args->ChestId);
+    return true;
+}
+
+bool URemoteReducers::InvokeFailLootChestWithArgs(const FReducerEventContext& Context, const FFailLootChestArgs& Args)
+{
+    if (!OnFailLootChest.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for FailLootChest"));
+        }
+        return false;
+    }
+
+    OnFailLootChest.Broadcast(Context, Args.ChestId);
+    return true;
+}
+
 void URemoteReducers::Login(const FString& Name, const FString& Password, const uint8 Role)
 {
     if (!Conn)
@@ -299,6 +441,52 @@ bool URemoteReducers::InvokeMonsterAttackPlayerWithArgs(const FReducerEventConte
     }
 
     OnMonsterAttackPlayer.Broadcast(Context, Args.TargetMonsterId);
+    return true;
+}
+
+void URemoteReducers::SeedLootChests()
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FSeedLootChestsArgs ReducerArgs;
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("seed_loot_chests"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SeedLootChests(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeSeedLootChests(const FReducerEventContext& Context, const USeedLootChestsReducer* Args)
+{
+    if (!OnSeedLootChests.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SeedLootChests"));
+        }
+        return false;
+    }
+
+    OnSeedLootChests.Broadcast(Context);
+    return true;
+}
+
+bool URemoteReducers::InvokeSeedLootChestsWithArgs(const FReducerEventContext& Context, const FSeedLootChestsArgs& Args)
+{
+    if (!OnSeedLootChests.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SeedLootChests"));
+        }
+        return false;
+    }
+
+    OnSeedLootChests.Broadcast(Context);
     return true;
 }
 
@@ -440,6 +628,52 @@ bool URemoteReducers::InvokeSendCommPingWithArgs(const FReducerEventContext& Con
     return true;
 }
 
+void URemoteReducers::StartLootChest(const uint64 ChestId)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FStartLootChestArgs ReducerArgs(ChestId);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("start_loot_chest"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::StartLootChest(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeStartLootChest(const FReducerEventContext& Context, const UStartLootChestReducer* Args)
+{
+    if (!OnStartLootChest.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for StartLootChest"));
+        }
+        return false;
+    }
+
+    OnStartLootChest.Broadcast(Context, Args->ChestId);
+    return true;
+}
+
+bool URemoteReducers::InvokeStartLootChestWithArgs(const FReducerEventContext& Context, const FStartLootChestArgs& Args)
+{
+    if (!OnStartLootChest.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for StartLootChest"));
+        }
+        return false;
+    }
+
+    OnStartLootChest.Broadcast(Context, Args.ChestId);
+    return true;
+}
+
 void URemoteReducers::UpdatePlayerTransform(const FDbVector3Type& Position, const FDbRotatorType& Rotation, const bool IsAttacking)
 {
     if (!Conn)
@@ -573,6 +807,18 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
     // Dispatch by typed reducer metadata
     const FString& ReducerName = ReducerEvent.Reducer.ReducerName;
 
+    if (ReducerName == TEXT("cancel_loot_chest"))
+    {
+        FCancelLootChestArgs Args = ReducerEvent.Reducer.GetAsCancelLootChest();
+        Reducers->InvokeCancelLootChestWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("complete_loot_chest"))
+    {
+        FCompleteLootChestArgs Args = ReducerEvent.Reducer.GetAsCompleteLootChest();
+        Reducers->InvokeCompleteLootChestWithArgs(Context, Args);
+        return;
+    }
     if (ReducerName == TEXT("damage_monster"))
     {
         FDamageMonsterArgs Args = ReducerEvent.Reducer.GetAsDamageMonster();
@@ -591,6 +837,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
         Reducers->InvokeEnsureMonsterTickWithArgs(Context, Args);
         return;
     }
+    if (ReducerName == TEXT("fail_loot_chest"))
+    {
+        FFailLootChestArgs Args = ReducerEvent.Reducer.GetAsFailLootChest();
+        Reducers->InvokeFailLootChestWithArgs(Context, Args);
+        return;
+    }
     if (ReducerName == TEXT("login"))
     {
         FLoginArgs Args = ReducerEvent.Reducer.GetAsLogin();
@@ -601,6 +853,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
     {
         FMonsterAttackPlayerArgs Args = ReducerEvent.Reducer.GetAsMonsterAttackPlayer();
         Reducers->InvokeMonsterAttackPlayerWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("seed_loot_chests"))
+    {
+        FSeedLootChestsArgs Args = ReducerEvent.Reducer.GetAsSeedLootChests();
+        Reducers->InvokeSeedLootChestsWithArgs(Context, Args);
         return;
     }
     if (ReducerName == TEXT("seed_monsters"))
@@ -619,6 +877,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
     {
         FSendCommPingArgs Args = ReducerEvent.Reducer.GetAsSendCommPing();
         Reducers->InvokeSendCommPingWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("start_loot_chest"))
+    {
+        FStartLootChestArgs Args = ReducerEvent.Reducer.GetAsStartLootChest();
+        Reducers->InvokeStartLootChestWithArgs(Context, Args);
         return;
     }
     if (ReducerName == TEXT("update_player_transform"))
@@ -738,6 +1002,14 @@ USubscriptionBuilder* USubscriptionBuilder::AddChatMessageQuery(const FChatMessa
 }
 
 USubscriptionBuilder* USubscriptionBuilder::AddCommPingQuery(const FCommPingQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddLootChestQuery(const FLootChestQuery& Query)
 {
 	FBlueprintQuery GenericQuery;
 	GenericQuery.Sql = Query.Sql;

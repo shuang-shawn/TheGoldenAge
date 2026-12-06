@@ -137,6 +137,25 @@ void ATheGoldenAgePlayerController::AddDefaultMappingContext()
 		}
 	}
 
+	UInputAction* InteractAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_Interact.IA_Interact"));
+	bool bInteractMapped = false;
+	if (InteractAction)
+	{
+		for (const FEnhancedActionKeyMapping& Mapping : DefaultMappingContext->GetMappings())
+		{
+			if (Mapping.Action == InteractAction && Mapping.Key == EKeys::E)
+			{
+				bInteractMapped = true;
+				break;
+			}
+		}
+
+		if (!bInteractMapped)
+		{
+			DefaultMappingContext->MapKey(InteractAction, EKeys::E);
+		}
+	}
+
 	if (ULocalPlayer* LocalPlayer = GetLocalPlayer())
 	{
 		if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem =

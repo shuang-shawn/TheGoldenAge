@@ -2,7 +2,7 @@
 
 **TheGoldenAge** — shared knowledge base for human developers and AI agents working on this Unreal Engine project.
 
-**Last verified against codebase:** 2026-12-05 (`monster_tick` stops when nobody is online; agents do not compile; the user runs Live Coding manually after each task)  
+**Last verified against codebase:** 2026-12-05 (Git LFS: 663 pointers on `HEAD` for `.uasset` / `.umap` / `.png`; `monster_tick` stops when nobody is online; agents do not compile; the user runs Live Coding manually after each task)  
 **Document maintainer:** Any agent or developer who makes meaningful project changes (see [Instructions for AI Agents](#instructions-for-ai-agents)).
 
 ---
@@ -80,7 +80,7 @@ Cursor always applies `.cursor/rules/project-context.mdc`: read this file before
 |------------|------|----------|
 | Unreal Engine 5.8 | Runtime & editor | Yes |
 | **TheGoldenAge** game module | Primary runtime module | Yes |
-| **Enhanced Input** | `IA_Move` (Axis2D), `IMC_Default`; bindings in C++ | Yes — assets under `Content/_Main/Input/` |
+| **Enhanced Input** | `IA_Move` (Axis2D), `IA_Interact`, `IMC_Default`; bindings in C++ | Yes — assets under `Content/_Main/Input/` |
 | Lumen, Nanite, ray tracing, virtual shadow maps | Project renderer defaults | Yes (`DefaultEngine.ini`) |
 | **Model Context Protocol (engine plugins)** | Editor tooling: `MCPClientToolset`, `ModelContextProtocol`, `EditorToolset`, `Terminal` | Yes (`TheGoldenAge.uproject`) |
 | **ModelingToolsEditorMode** | Editor-only modeling | Yes |
@@ -158,6 +158,7 @@ Architecture should support (without implementing all systems upfront):
 | Mouse cursor | Targeting position | World-space ground target for combat/abilities |
 | Left mouse | `IA_Attack` (Hero only) | Plays `Anim_Attack01_TinyHero` once; at a configurable normalized hit time, overlaps server monsters and calls `damage_monster` (default 50) |
 | Left Alt (hold) | `IA_CommWheel` | Opens a radial comm wheel at the cursor; release selects `follow me` / `danger` / `need help` / `wait` / `cancel` |
+| E | `IA_Interact` | Starts the nearest in-range loot chest unlock mini-game |
 | Future mouse buttons | Skills | Fire actions using cursor target |
 
 **Separation of responsibilities [Design]:**
@@ -168,7 +169,7 @@ Architecture should support (without implementing all systems upfront):
 
 Movement input must **not** auto-rotate toward the mouse. Modules (cursor targeting, rotation, movement, skill execution) must evolve independently.
 
-**[Impl]** Assets: `Content/_Main/Input/IA_Move`, `IA_Attack`, `IA_Chat`, `IA_CommWheel`, `IA_Look`, `IA_CameraRotate`, `IMC_Default`. WASD and mouse bindings live on `IMC_Default` (including **Left Mouse Button** → `IA_Attack`, **Left Alt** → `IA_CommWheel`). `ATheGoldenAgePlayerController` adds that context and exposes cursor → ground projection for combat (`GetMouseCursorGroundLocationForPawn`, `GetMouseCursorGroundLocationAtScreenPosition`). The game pointer is the hardware cursor `Content/Slate/Cursor.png` (2× nearest-neighbor of `Content/_Main/Assets/UI/Cursor`, 32×32), hotspot at the top-left of the image. `ATheGoldenAgePlayerCharacter` binds move, look, camera rotate, attack, chat, and comm wheel; Hero attack uses the controller ground point to face the cursor. Hold Alt opens `UTheGoldenAgeCommWheelWidget` (plain text, fixed at press-time cursor); release picks a slice. **`cancel`** closes the wheel. The four calls use reducer `send_comm_ping`. Clients show the world marker and play the ping sound. There are no `[Comm]` debug prints. Movement/attack/chat ignore input while the wheel or chat focus is active. **No** continuous cursor targeting for combat skills yet.
+**[Impl]** Assets: `Content/_Main/Input/IA_Move`, `IA_Attack`, `IA_Chat`, `IA_CommWheel`, `IA_Interact`, `IA_Look`, `IA_CameraRotate`, `IMC_Default`. WASD and mouse bindings live on `IMC_Default` (including **Left Mouse Button** → `IA_Attack`, **Left Alt** → `IA_CommWheel`). The controller also maps **E** → `IA_Interact` at play if that mapping is missing on the asset. `ATheGoldenAgePlayerController` adds that context and exposes cursor → ground projection for combat (`GetMouseCursorGroundLocationForPawn`, `GetMouseCursorGroundLocationAtScreenPosition`). The game pointer is the hardware cursor `Content/Slate/Cursor.png` (2× nearest-neighbor of `Content/_Main/Assets/UI/Cursor`, 32×32), hotspot at the top-left of the image. `ATheGoldenAgePlayerCharacter` binds move, look, camera rotate, attack, chat, comm wheel, and interact; Hero attack uses the controller ground point to face the cursor. Hold Alt opens `UTheGoldenAgeCommWheelWidget` (plain text, fixed at press-time cursor); release picks a slice. **`cancel`** closes the wheel. The four calls use reducer `send_comm_ping`. Clients show the world marker and play the ping sound. There are no `[Comm]` debug prints. Movement/attack/chat ignore input while the wheel or chat focus is active. **E** starts `ATheGoldenAgeLootChest` unlock rounds; WASD only feeds the arrow sequence while a round is active and the pawn stays in place. Enter and Alt do not open chat or the comm wheel during a round, and they do not end it. Only death or the timer ends the round. **No** continuous cursor targeting for combat skills yet.
 
 **Recommended content paths (when implementing):** e.g. `Content/_Main/Input/` with naming `IA_*`, `IMC_*` — adopt consistently when first assets are created.
 
@@ -248,7 +249,7 @@ Config/
 | Game framework (GameMode, Pawn, PlayerController, etc.) | Core play loop | **Partial** — `ATheGoldenAgeGameMode`, `BP_Hero`, `BP_Explorer`, `ATheGoldenAgePlayerController`. Login chooses the pawn. |
 | Camera | Top-down follow camera | **Implemented** — spring arm + lag on `ATheGoldenAgePlayerCharacter`. |
 | Player movement & facing | WASD, movement-facing, combat rotation | **Partial** — movement + facing; `RequestFaceDirection` stub for future combat. |
-| Input | Enhanced Input actions/mappings; cursor targeting | **Partial** — `IA_Move`, `IA_Chat`, `IA_CommWheel` / `IMC_Default`; comm wheel + attack ground projection; **no** continuous combat targeting. |
+| Input | Enhanced Input actions/mappings; cursor targeting | **Partial** — `IA_Move`, `IA_Interact`, `IA_Chat`, `IA_CommWheel` / `IMC_Default`; comm wheel + attack ground projection + chest interact; **no** continuous combat targeting. |
 | Combat / abilities | MOBA-style ground targeting, reusable targeting API | **Planned** — architecture only. |
 | UI | Login, play menu, player health bar, session chat | **Partial** — login widgets and `WB_ChatBox` / `WB_ChatEntry` session chat (lower-left; Enter to focus/type/send). Each player has a screen-space health bar under the feet. |
 | AI / NPCs | Server straight-line chase; clients render monster rows | **Partial** — A scheduled `monster_tick` reducer runs at 20 Hz while any `player.online` row is true. When the tick finds nobody online it clears leftover attack flags and deletes `monster_tick_timer`, so the schedule stops. `login` inserts that interval again. Monsters have server `health` (100), a client health bar, and `damage_monster` / `respawn_monster` (1 s at `spawn_position`). Dead monsters do not tick AI. Player and monster respawn timers are separate and keep running. It finds the closest online player inside a per-kind detection range and writes position, yaw, `is_attacking`, and `loop_attack`. The Chest Monster turns in place and attacks inside 500 cm. The Ghost Fish moves in a straight line on XY at 250 cm/s, stops at 120 cm, and attacks inside 120 cm. Z stays at the spawn height. There is no NavMesh and no wall avoidance. Every client spawns the actor and interpolates between row samples about 100 ms behind the latest one. A sample gap of 500 cm or more snaps. `loop_attack` false lets the current attack cycle finish locally, then idle. The local Hero sees monsters tagged `Ghost`; the local Explorer sees monsters tagged `Trap`. Hero melee applies client-requested `damage_monster` on overlapping server monsters (any kind). A placed monster with no server id does not detect players. |
@@ -276,6 +277,11 @@ Config/
 | `UTheGoldenAgeCommWheelWidget` | C++ radial wheel. Top/bottom/left/right use `Follow`, `Danger`, `Help`, and `Wait` textures from `Content/_Main/Assets/UI/CommWheel/`. Center stays the text `cancel`. Fixed screen anchor while Alt is held; the wedge under the cursor highlights. |
 | `UTheGoldenAgeCommWheelSettings` | Data asset `Content/_Main/Assets/UI/CommWheel/DA_CommWheelSettings`. Tune ping lifetime, hear radius, marker height and size, wheel layout, SFX volume, and the texture, material, and sound references. Class defaults already point at the CommWheel textures, `M_CommPingSprite`, and the SFX waves. Gameplay reads `UTheGoldenAgeCommWheelSettings::Get()`. |
 | `ATheGoldenAgeCommPingMarker` | Camera-facing billboard spawned on every client when a `comm_ping` row has a ground point. Lifetime, size, height, textures, material, sounds, volume, and hear radius come from `DA_CommWheelSettings`. The sender always hears the sound. Other clients hear it only inside `HearRadiusCm`. |
+| `ATheGoldenAgeLootChest` | Spawned from the public `loot_chest` row. Prompt **Unlock: E** when the chest is free and in range. The solving client runs the WASD sequence. A correct key plays `CorrectKey` only on that client. A wrong key plays `ErrorKey` only on that client and resets progress. Success and the timer running out are server outcomes. Every client within 2000 cm plays `Unlock` or `FailChest`. The server closes the chest again 10 seconds after it opens. Only one solver at a time. Death or disconnect clears the solver with no fail sound. |
+| `UTheGoldenAgeLootChestSync` | Spawns `ATheGoldenAgeGameMode::LootChestClass` (`BP_LavaChest` when it is a child of the C++ chest, otherwise the C++ class) from `loot_chest`. Shows the MiniGame icon on the pawn whose name matches `solver_name`. |
+| `UTheGoldenAgeMiniGameSettings` | Data asset `Content/_Main/Assets/UI/DA_MiniGameSettings`. Holds radius, sequence length, duration, chest mesh, open animation, the four chest sounds with a volume each, and the player icon as a `PaperSprite`. `Get()` uses that asset, or the class defaults when it is missing. The default sprite is `Content/_Main/Assets/UI/MiniGame`. |
+| `UTheGoldenAgeChestUnlockWidget` | C++ widget: prompt, arrow row with green borders on solved steps, and a green timer bar under the arrows that shrinks as time runs out. |
+| `UTheGoldenAgeMiniGameIconWidget` | Screen icon above the local player during a chest round. The brush uses the assigned `PaperSprite`. |
 | `UTheGoldenAgePlayerSync` | Subscribes to `chat_message` and `comm_ping` `OnInsert`; `SendChatMessage`, `SendCommPing`; chat widget around login/disconnect. `comm_ping` inserts spawn `ATheGoldenAgeCommPingMarker` at that ground point. They do not print a `[Comm]` line. |
 
 **Blueprints / content:**
@@ -290,11 +296,12 @@ Config/
 - **`ABP_GhostFish`** — Same idle/attack pattern as `ABP_ChestMonster` on `Swarm08_SK_Skeleton`. Bool `bIsDead` must blend in `Swarm08_Die_Anim` on the **true** pose before the alive graph, same rules as `ABP_ChestMonster`.
 - **`BP_Swarm08`** — `Content/_Main/Blueprint/`. Same parent and capsule as `BP_ChestMonster`. Mesh is polyart `Swarm08_SK` with `ABP_Swarm08`. One instance is in `Lvl_Main` at (-30, 920, 70). It has no server id, so it does not detect or attack. The seeded Chest Monster is the server-driven one.
 - **`ABP_Swarm08`** — `Content/_Main/Blueprint/`. Same graph as `ABP_ChestMonster` on polyart `Swarm08_SK_Skeleton`: `bIsAttacking` selects `Swarm08_Attack_Anim`, otherwise looping `Swarm08_Idle_Anim`. Attack Loop Animation is `bLoopAttack`. Only idle and attack are wired. The Anim Blueprint preview mesh is unset, so the animation editor viewport does not show the creature; the character Blueprint does.
-- **`Content/_Main/Input/`** — `IA_Move` (Axis2D), `IA_Attack` (Boolean), `IA_Chat` (Boolean), `IA_CommWheel` (Boolean), `IA_Look`, `IA_CameraRotate`, `IMC_Default` (WASD, LMB attack, Enter chat, Left Alt comm wheel, RMB camera, Mouse2D look).
+- **`Content/_Main/Input/`** — `IA_Move` (Axis2D), `IA_Attack` (Boolean), `IA_Chat` (Boolean), `IA_CommWheel` (Boolean), `IA_Interact` (Boolean), `IA_Look`, `IA_CameraRotate`, `IMC_Default` (WASD, LMB attack, Enter chat, Left Alt comm wheel, E interact, RMB camera, Mouse2D look).
+- **`BP_LavaChest`** — `Content/_Main/Blueprint/`. Child of `ATheGoldenAgeLootChest` (reparent after C++ Live Coding). One instance in `Lvl_Main` at (-2800, 400).
 - **`Content/_Main/Chat/`** — `WB_ChatBox` (parent should be `UTheGoldenAgeChatWidget`), `WB_ChatEntry` (displays one line from `Message`).
 - **`Lvl_Main`** — greybox play map.
-- **`Content/RPGHeroSquad/`** — hero assets (commit via LFS when ready).
-- **Must use LFS** when adding: all `.uasset` / `.umap` per `.gitattributes`.
+- **`Content/RPGHeroSquad/`** — hero assets, committed through Git LFS.
+- **Must use LFS** when adding: all `.uasset` / `.umap` and other binaries listed in `.gitattributes`.
 
 ### Communication between components
 
@@ -324,7 +331,7 @@ Config/
 | `TheGoldenAge.uproject` | Project definition, modules, enabled plugins |
 | `Source/` | C++ game module and UBT target files |
 | `Config/` | Default engine, game, input, editor settings |
-| `Content/` | Game assets (maps tracked; `RPGHeroSquad/` pending first LFS commit) |
+| `Content/` | Game assets. `.uasset`, `.umap`, and `.png` files in Git are LFS pointers. |
 | `.gitattributes` | Git LFS pointer rules for UE and media binaries |
 | `.gitignore` | UE generated dirs + local IDE/MCP exclusions. `.cursor/*` is ignored; `.cursor/rules/` is tracked. |
 | `Plugins/` | **Absent** — no project-local plugins |
@@ -339,8 +346,8 @@ Config/
 | `Content/_Main/Lvl_Main.umap` | **Game default map** and **editor startup map** (only level in `_Main`) |
 | `Content/_Main/Blueprint/` | Gameplay Blueprints. `BP_ChestMonster` (`Trap`), `BP_GhostFish` (`Ghost`), `BP_Hero` (`Hero`), `BP_Explorer` (`Explorer`). Swarm08 idle/attack assets remain. |
 | `Content/_Main/Input/` | `IA_Move`, `IMC_Default`, and other Enhanced Input assets. |
-| `Content/MonsterForSurvivalGame/` | Imported monster pack (Polyart and PBR meshes, skeletons, physics assets, animations). **Use LFS on commit.** |
-| `Content/RPGHeroSquad/` | Imported character/animation content (Fab-style tree). **Use LFS on commit.** Verify licenses/attribution before shipping. |
+| `Content/MonsterForSurvivalGame/` | Imported monster pack (Polyart and PBR meshes, skeletons, physics assets, animations). **Tracked with Git LFS.** |
+| `Content/RPGHeroSquad/` | Imported character/animation content (Fab-style tree). **Tracked with Git LFS.** Verify licenses/attribution before shipping. |
 | `Content/Collections/` | Present; no game assets verified on disk |
 | `Content/Developers/` | Per-developer editor folders (standard UE) |
 
@@ -560,7 +567,7 @@ See [Gameplay design requirements](#gameplay-design-requirements). Next steps (f
 |------|------|-------------|
 | GameMode / pawn / input / locomotion | See [Completed](#completed-verified) | Combat, targeting, additional anims |
 | Enhanced Input stack | `IA_Move`, `IA_Attack`, `IMC_Default`, C++ bindings | Ground targeting; Explorer attack if needed |
-| Third-party hero content | Wired to `BP_TinyHeroPolyart` | LFS commit; tune capsule vs mesh offset if needed |
+| Third-party hero content | Wired to `BP_TinyHeroPolyart` and stored with Git LFS | Tune capsule vs mesh offset if needed |
 | Monsters | Hero sees `Ghost`, Explorer sees `Trap`. Server `health`, health bar, 1 s respawn at spawn. Attack overlap calls `monster_attack_player`; damage from `attack_damage` (default 15). Test with `DamageMonster`. Chase at 20 Hz while a player is online; the schedule is deleted when the world is empty and restored on `login` | Die AnimGraph blend must be wired on `ABP_ChestMonster` / `ABP_GhostFish`. `BP_Swarm08` has no server id. |
 | Player health | `player.health` on the server, bar under the feet, die clip once in `ABP_Hero` / `ABP_Explorer`. One second after 0, full health at the level spawn anchor. Monsters deal damage through `monster_attack_player` | Console `DamageLocalPlayer` still works for tests. |
 
@@ -569,14 +576,12 @@ See [Gameplay design requirements](#gameplay-design-requirements). Next steps (f
 | Item | Severity | Notes |
 |------|----------|--------|
 | Monster hit validation | Low | `monster_attack_player` trusts client overlap timing; the server enforces range, attacking state, and cooldown only. `damage_player` still trusts the caller's amount for console tests. |
-| Monster and hero content not committed | Medium | `MonsterForSurvivalGame/`, `RPGHeroSquad/`, and `_Main/Blueprint/` are local; commit with LFS |
 | CommonUI settings without plugin enable | Low | May confuse; verify before UI work |
 | Aggressive RT/Lumen defaults | Low | May hurt perf on low-end hardware during prototyping |
 | `DefaultEditor.ini` empty | Low | Harmless |
 | MCP / IDE local config | Info | `.cursor/`, `.vscode/`, `.codex/`, etc. — **gitignored** (was untracked) |
 | `.idea/` still in Git history | Medium | Added to `.gitignore`; remove from index with team agreement (see [Git, Git LFS, and Asset Management Guidelines](#git-git-lfs-and-asset-management-guidelines)) |
-| Maps in Git as non-LFS blobs | Low | `Lvl_Main` committed before LFS rules — **history migration optional** (~48 KiB) |
-| `Content/RPGHeroSquad/` not committed | In progress | ~64 MiB local; must be first major LFS content drop |
+| Early map blobs outside LFS | Low | Two historical `.umap` versions (~50 KB total) predate LFS. `HEAD` maps are LFS pointers. Do not rewrite history unless the team agrees. |
 
 ### Placeholder / incomplete
 
@@ -636,6 +641,126 @@ See [Gameplay design requirements](#gameplay-design-requirements). Next steps (f
 ## H. Development Change Log
 
 Entries are **newest first**. Preserve all history.
+
+### 2026-12-05 — Hide Unlock prompt while a chest is open
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | Opening a loot chest hides the **Unlock: E** widget. It stays hidden until the server closes the chest again. |
+| **Files / systems** | `ATheGoldenAgeLootChest`. |
+| **Follow-up** | Live Coding, then PIE. Open a chest while standing in range. **Unlock: E** should disappear and stay gone until the chest closes about 10 seconds later. |
+
+### 2026-12-05 — Chest closes by reversing the open clip
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | When the server closes a loot chest, clients play `Lava_Chest_NoKey_Anim` backward from the last frame. A fresh open still plays forward. Joining while it is already open still snaps to the open pose. |
+| **Files / systems** | `ATheGoldenAgeLootChest`. |
+| **Follow-up** | Live Coding, then PIE. Open a chest, wait about 10 seconds, and the lid should close along the open clip in reverse. |
+
+### 2026-12-05 — Chest server work stays idle
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | A chest still has no tick. The 10 second close is one scheduled call, and a second open does not schedule another. Disconnect and death look up a private `loot_chest_claim` row instead of scanning every chest. A repeat start, a cancel from someone who is not the solver, and a reset of a chest that is already closed do not write the public row. |
+| **Files / systems** | `spacetimedb/src/lib.cpp`. Private tables `loot_chest_claim` and `loot_chest_reset_timer`. |
+| **Follow-up** | Published to `maincloud` database `c2009abca22226b9b908c5d99782eb9da9ffa21e9de7158c7f17a6c84c3d5b13` with unoptimized `spacetimedb/build/lib.unopt.wasm`. No client change. Existing chest rows were kept. |
+
+### 2026-12-05 — Loot chests sync through SpacetimeDB
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | Public `loot_chest` rows spawn the chest. This database has one chest at (-270, 3320, 0). `start_loot_chest` allows one online solver inside 350 cm. `complete_loot_chest` opens it and schedules `reset_loot_chest` after 10 seconds. `fail_loot_chest` is the timer. `cancel_loot_chest`, death, and disconnect clear the solver without the fail sound. Other clients see the MiniGame icon on the solver. They do not see the sequence or hear CorrectKey or ErrorKey. Unlock and FailChest play on clients within 2000 cm. |
+| **Files / systems** | `spacetimedb/src/lib.cpp`; `UTheGoldenAgeLootChestSync`; `ATheGoldenAgeLootChest`; `ATheGoldenAgePlayerCharacter`; `ATheGoldenAgeGameMode`; `ATheGoldenAgePlayerSync`. |
+| **Follow-up** | Published to `maincloud` database `c2009abca22226b9b908c5d99782eb9da9ffa21e9de7158c7f17a6c84c3d5b13` with unoptimized `spacetimedb/build/lib.unopt.wasm` because `wasm-opt` still emits a module this CLI cannot parse. `seed_loot_chests` ran. `spacetime generate` rewrote bindings and wrote `Source/TheGoldenAge/TheGoldenAge.cpp` and `TheGoldenAge.h` again; those copies were deleted. Live Coding, then PIE with two logged-in clients. Walk one to (-270, 3320) and press E. The other client should see the icon over that player and should not hear key sounds. Opening the chest plays Unlock for anyone within 2000 cm, and the chest closes again after about 10 seconds. A second player cannot start while the first is solving. |
+
+### 2026-12-05 — Mini-game icon is a PaperSprite
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | `DA_MiniGameSettings` assigns `PlayerIcon` as a `PaperSprite`. The default is `Content/_Main/Assets/UI/MiniGame`. The widget reads that sprite's region. The texture-and-UV fields are gone. The Paper2D plugin is enabled. |
+| **Files / systems** | `UTheGoldenAgeMiniGameSettings`, `UTheGoldenAgeMiniGameIconWidget`, `TheGoldenAge.uproject`, `TheGoldenAge.Build.cs`. |
+| **Follow-up** | Paper2D was not enabled before, so restart the editor once, then Live Coding. On `DA_MiniGameSettings`, set `PlayerIcon` to the MiniGame sprite if the asset already existed. Start a chest round and confirm the sliced icon appears above the player. |
+
+### 2026-12-05 — Per-sound chest volumes
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | `DA_MiniGameSettings` has `UnlockVolume`, `FailChestVolume`, `ErrorKeyVolume`, and `CorrectKeyVolume`. Each defaults to 1. The chest plays that sound at its own volume. |
+| **Files / systems** | `UTheGoldenAgeMiniGameSettings`, `ATheGoldenAgeLootChest`. |
+| **Follow-up** | Live Coding, then open `DA_MiniGameSettings` if it exists and set a volume. PIE: that sound should match the value. A missing asset still uses 1. |
+
+### 2026-12-05 — Mini-game settings asset and CorrectKey
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | Each correct arrow plays `CorrectKey` at the chest. Radius, sequence length, duration, lava mesh, open animation, Unlock / FailChest / ErrorKey / CorrectKey, and the player icon texture and UV live on `UTheGoldenAgeMiniGameSettings`. Gameplay reads `Get()`. Class defaults still point at the current assets so a missing data asset keeps working. |
+| **Files / systems** | `UTheGoldenAgeMiniGameSettings`, `ATheGoldenAgeLootChest`, `UTheGoldenAgeMiniGameIconWidget`. |
+| **Follow-up** | Live Coding. If `Content/_Main/Assets/UI/DA_MiniGameSettings` does not exist yet, create a `TheGoldenAgeMiniGameSettings` data asset with that name. The constructor fills the current chest, sound, and icon references. Edit that asset to retarget them. Then PIE: a correct key plays CorrectKey, a wrong key plays ErrorKey, timeout plays FailChest, and a finished sequence plays Unlock. |
+
+### 2026-12-05 — Held direction does not start the chest sequence
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | A WASD key already held when E starts a chest round is ignored until it is released. It does not advance the sequence and does not play ErrorKey. The next press after a release counts as usual. |
+| **Files / systems** | `ATheGoldenAgePlayerCharacter`. |
+| **Follow-up** | Live Coding, then PIE. Hold a direction, press E, and keep holding. The sequence should stay at zero and ErrorKey should stay silent until that key is released and pressed again. |
+
+### 2026-12-05 — FailChest and ErrorKey sounds
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | The chest timer running out plays `FailChest` at the chest. A wrong arrow plays `ErrorKey` at the chest and still resets progress to the first step. Death stays silent. |
+| **Files / systems** | `ATheGoldenAgeLootChest`; `Content/_Main/Assets/SFX/FailChest`, `ErrorKey`. |
+| **Follow-up** | Live Coding, then PIE. Press a wrong direction and listen for ErrorKey. Let the green bar empty and listen for FailChest. |
+
+### 2026-12-05 — Unlock sound when a chest opens
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | A successful chest sequence plays `Content/_Main/Assets/SFX/Unlock` at the chest as the open animation starts. |
+| **Files / systems** | `ATheGoldenAgeLootChest`. |
+| **Follow-up** | Live Coding, then PIE. Finish a chest sequence and listen for the unlock sound at the chest. |
+
+### 2026-12-05 — MiniGame icon above the player during a chest round
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | While a chest unlock round is active, the local pawn shows the `MiniGame` icon from `Content/_Main/Assets/UI` above the head. The icon hides when the round ends. The asset is a 16×16 cell of `white_icons`, drawn with that UV region. |
+| **Files / systems** | `UTheGoldenAgeMiniGameIconWidget`, `ATheGoldenAgePlayerCharacter`. |
+| **Follow-up** | Live Coding, then PIE. Start a chest round: the icon should sit above the player and disappear when the bar runs out or the player dies. |
+
+### 2026-12-05 — Chest mini-game ends only on death or timeout
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | An active chest round is no longer cancelled by chat or the comm wheel. Enter and Alt are ignored until the round ends. Death and the timer still end it and give movement back. |
+| **Files / systems** | `ATheGoldenAgePlayerCharacter`, `ATheGoldenAgeLootChest`. |
+| **Follow-up** | Live Coding, then PIE. During a round, Enter and Alt should leave the arrows and timer running. Dying or waiting out the bar should end the round. |
+
+### 2026-12-05 — Chest unlock timer is a green bar
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | The chest mini-game timer under the arrows is a progress bar. It starts full green and the fill shrinks with the remaining time. The numeric countdown is gone. |
+| **Files / systems** | `UTheGoldenAgeChestUnlockWidget`, `ATheGoldenAgeLootChest`. |
+| **Follow-up** | Live Coding, then PIE. Start a chest round: a green bar under the arrows should empty over the 6 second limit. |
+
+### 2026-12-05 — Lava chest unlock mini-game (local)
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | `ATheGoldenAgeLootChest` uses `Lava_Chest_NoKey` and plays `Lava_Chest_NoKey_Anim` once after a timed WASD arrow sequence. In range, a screen widget shows **Unlock: E**. **E** (`IA_Interact`) starts the mini-game: four random arrows above a green timer bar, green borders on correct presses so far, reset to step 0 on a wrong key. While the round runs the pawn does not move; WASD only feeds the sequence. Chat and the comm wheel do not open and do not end the round. Only death or the timer running out cancels it. Open state is **local** (not on SpacetimeDB). `BP_LavaChest` in `Content/_Main/Blueprint/`; one instance placed in `Lvl_Main` at (-2800, 400). |
+| **Files / systems** | `ATheGoldenAgeLootChest`, `UTheGoldenAgeChestUnlockWidget`, `ATheGoldenAgePlayerCharacter`, `ATheGoldenAgePlayerController`; `Content/_Main/Input/IA_Interact` (duplicate of `IA_Attack`; **E** mapped at runtime if missing on `IMC_Default`); `Content/_Main/Blueprint/BP_LavaChest`, `Lvl_Main`. |
+| **Follow-up** | Live Coding while the editor is open (UHT adds `ATheGoldenAgeLootChest`). Then reparent `BP_LavaChest` to `TheGoldenAgeLootChest` (Blueprint Class Settings or MCP `set_parent`) and compile the Blueprint. Save `Lvl_Main`. **E** on `IMC_Default` is optional for packaging; runtime `MapKey` already adds it. Wrong-key resets progress only (same sequence, same timer). |
+
+### 2026-12-05 — Confirm Git LFS covers current assets
+
+| Field | Detail |
+|-------|--------|
+| **Summary** | Checked that game binaries on `main` are Git LFS pointers. HEAD has 663 LFS files (645 `.uasset`, 16 `.umap`, 2 `.png`). `.gitattributes` is committed and LFS hooks are installed. Two historical `.umap` blobs (~50 KB) remain plain Git; no history rewrite. |
+| **Files / systems** | `.gitattributes`, `Content/`, `PROJECT_CONTEXT.md` |
+| **Follow-up** | New binaries still need an extension listed in `.gitattributes` before `git add`. |
 
 ### 2026-12-05 — Offline die pose and login get-up
 
@@ -1291,15 +1416,17 @@ Shared rules for **all developers and AI agents**. Remote: `https://github.com/s
 4. Update `PROJECT_CONTEXT.md` if Git conventions, content layout, or repo state changed materially.
 5. Add a [Development Change Log](#h-development-change-log) entry for meaningful repo/config changes.
 
-### Current repository state (LFS migration)
+### Current repository state (LFS)
+
+Verified 2026-12-05 on `main` (`git-lfs` 3.3.0). Hooks are installed (`filter.lfs.required=true`, `pre-push`, `post-checkout`, `post-commit`, `post-merge`).
 
 | Item | Status |
 |------|--------|
-| **LFS rules in `.gitattributes`** | Configured locally (**uncommitted** until team commits) |
-| **Files already in Git as plain blobs** | `Content/_Main/Lvl_Main.umap` (~48 KiB) — committed **before** LFS rules (`Lvl_M` removed 2026-11-08) |
-| **`git lfs ls-files` on HEAD** | **Empty** — no LFS objects in history yet |
-| **Impact** | Very small; new adds use LFS once rules are on `main` |
-| **Optional history rewrite** | Not required for size; recommended for **consistency** after team agrees |
+| **LFS rules in `.gitattributes`** | Committed on `main` |
+| **`git lfs ls-files` on HEAD** | **663** pointers: 645 `.uasset`, 16 `.umap`, 2 `.png` (`Content/Slate/Cursor.png`, `Plugins/SpacetimeDbSdk/Resources/Icon128.png`) |
+| **Working tree assets** | `Content/` on disk matches those tracked files. `*_BuiltData.uasset` stays gitignored. |
+| **History** | `git lfs migrate info` reports ~220 MB already in LFS (796/797 historical LFS objects). Two old `.umap` blobs (~50 KB) are still plain Git. |
+| **Optional history rewrite** | Not required. Run `git lfs migrate import` only with team agreement; it rewrites history and needs a force-push. |
 
 **Optional migration plan (do not run without team + remote coordination)**
 
@@ -1323,12 +1450,14 @@ git rm -r --cached .idea/
 git commit -m "Stop tracking Rider .idea metadata"
 ```
 
-### Adding `Content/RPGHeroSquad/` (recommended next content commit)
+### Adding more binary assets
 
-1. Commit `.gitattributes` + `.gitignore` + `PROJECT_CONTEXT.md` updates.
-2. `git add Content/RPGHeroSquad/`
-3. Verify: `git lfs ls-files | head` shows `.uasset` entries.
-4. Commit and push; confirm GitHub LFS objects on the repo’s Insights → LFS.
+`Content/RPGHeroSquad/` and `Content/MonsterForSurvivalGame/` are already on `main` as LFS pointers.
+
+1. Confirm the extension is in `.gitattributes` (`git check-attr filter -- <path>` reports `filter: lfs`).
+2. `git add` the new files.
+3. Verify: `git lfs status` and `git lfs ls-files` list the new paths before commit.
+4. Commit and push. GitHub stores the objects on the LFS endpoint.
 
 ---
 

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Character/TheGoldenAgeMonster.h"
+#include "World/TheGoldenAgeLootChest.h"
 #include "GameFramework/GameModeBase.h"
 #include "TheGoldenAgeGameMode.generated.h"
 
@@ -32,4 +33,8 @@ public:
 	/** Spawned for monster kind 1. */
 	UPROPERTY(EditDefaultsOnly, Category = "Spacetime")
 	TSubclassOf<ATheGoldenAgeMonster> GhostFishClass;
+
+	/** Spawned for each public loot_chest row. */
+	UPROPERTY(EditDefaultsOnly, Category = "Spacetime")
+	TSubclassOf<ATheGoldenAgeLootChest> LootChestClass;
 };

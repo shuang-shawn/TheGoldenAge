@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Character/TheGoldenAgeHealthComponent.h"
 #include "GameFramework/Character.h"
+#include "UI/TheGoldenAgeChestUnlockWidget.h"
 #include "TheGoldenAgePlayerCharacter.generated.h"
 
 class UAnimInstance;
@@ -12,6 +13,7 @@ class UAnimSequenceBase;
 class UCameraComponent;
 class UInputAction;
 class UTheGoldenAgeCommWheelWidget;
+class ATheGoldenAgeLootChest;
 class USpringArmComponent;
 class UWidgetComponent;
 
@@ -83,6 +85,21 @@ public:
 	void CommWheelStarted(const struct FInputActionValue& Value);
 	void CommWheelCompleted(const struct FInputActionValue& Value);
 
+	UFUNCTION(BlueprintCallable, Category = "Interaction")
+	void Interact(const struct FInputActionValue& Value);
+
+	/** Called by a loot chest when a local mini-game round begins or ends. */
+	void NotifyChestMinigameStarted(ATheGoldenAgeLootChest* Chest);
+	void NotifyChestMinigameEnded(ATheGoldenAgeLootChest* Chest);
+
+	/** Shows or hides the MiniGame icon above this pawn. Every client sets this from the chest solver row. */
+	void SetChestSolverIconVisible(bool bVisible);
+
+	/** True when the player is dead and an active chest round should end. */
+	bool IsChestMinigameCancelRequested() const;
+
+	bool IsChestMinigameActive() const { return ActiveLootChest != nullptr; }
+
 	/** Snaps the character to a world-horizontal facing direction (e.g. combat aim from the Player Controller). */
 	UFUNCTION(BlueprintCallable, Category = "Movement")
 	void RequestFaceDirection(const FVector& WorldDirection);
@@ -139,6 +156,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Health")
 	TObjectPtr<UWidgetComponent> HealthBar;
 
+	/** MiniGame icon above the head. Shown only while a chest unlock round is active. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chest")
+	TObjectPtr<UWidgetComponent> MiniGameIcon;
+
 	/** Boom pitch while orbiting. More negative looks steeper down at the character. */
 	UPROPERTY(EditDefaultsOnly, Category = "Camera", meta = (ClampMin = "-85", ClampMax = "-10"))
 	float CameraPitchMin = -75.f;
@@ -176,6 +197,9 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> CommWheelAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> InteractAction;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Movement")
 	float MinMovingSpeed = 10.f;
@@ -268,6 +292,9 @@ protected:
 	void OpenCommWheel();
 	void CloseCommWheelAndResolve();
 	void ApplyLocalCommWheelSelection(const FString& SelectionText);
+	void TryInteractWithNearestChest();
+	static ETheGoldenAgeChestArrowDirection ResolveChestDirectionFromMove(const FVector2D& MovementVector);
+	void HandleChestMinigameMove(const FVector2D& MovementVector);
 
 	UFUNCTION()
 	void HandleDied();
@@ -279,6 +306,14 @@ protected:
 
 	UPROPERTY()
 	TObjectPtr<UTheGoldenAgeCommWheelWidget> CommWheelWidget;
+
+	UPROPERTY()
+	TObjectPtr<ATheGoldenAgeLootChest> ActiveLootChest;
+
+	bool bChestMoveReadyForNextPress = true;
+
+	/** Latest IA_Move axis, including keys held before a chest round starts. */
+	FVector2D LastChestMoveAxis = FVector2D::ZeroVector;
 
 	ETheGoldenAgeBattleMoveDirection SelectBattleMoveDirection(const FVector& WorldVelocity) const;
 	FVector GetLocomotionVelocity() const;

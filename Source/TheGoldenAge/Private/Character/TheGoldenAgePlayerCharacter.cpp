@@ -12,6 +12,8 @@
 #include "UI/TheGoldenAgeCommWheelSettings.h"
 #include "UI/TheGoldenAgeCommWheelWidget.h"
 #include "UI/TheGoldenAgeHealthBarWidget.h"
+#include "UI/TheGoldenAgeMiniGameIconWidget.h"
+#include "World/TheGoldenAgeLootChest.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -23,6 +25,9 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "Engine/OverlapResult.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Math/NumericLimits.h"
 #include "InputAction.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
@@ -164,6 +169,18 @@ ATheGoldenAgePlayerCharacter::ATheGoldenAgePlayerCharacter()
 	HealthBar->SetGenerateOverlapEvents(false);
 	HealthBar->SetCanEverAffectNavigation(false);
 
+	MiniGameIcon = CreateDefaultSubobject<UWidgetComponent>(TEXT("MiniGameIcon"));
+	MiniGameIcon->SetupAttachment(RootComponent);
+	MiniGameIcon->SetWidgetSpace(EWidgetSpace::Screen);
+	MiniGameIcon->SetWidgetClass(UTheGoldenAgeMiniGameIconWidget::StaticClass());
+	MiniGameIcon->SetDrawSize(FVector2D(64.f, 64.f));
+	MiniGameIcon->SetPivot(FVector2D(0.5f, 1.f));
+	MiniGameIcon->SetRelativeLocation(FVector(0.f, 0.f, 120.f));
+	MiniGameIcon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	MiniGameIcon->SetGenerateOverlapEvents(false);
+	MiniGameIcon->SetCanEverAffectNavigation(false);
+	MiniGameIcon->SetHiddenInGame(true);
+
 	static ConstructorHelpers::FObjectFinder<UInputAction> MoveActionAsset(
 		TEXT("/Game/_Main/Input/IA_Move.IA_Move"));
 	if (MoveActionAsset.Succeeded())
@@ -204,6 +221,13 @@ ATheGoldenAgePlayerCharacter::ATheGoldenAgePlayerCharacter()
 	if (CommWheelActionAsset.Succeeded())
 	{
 		CommWheelAction = CommWheelActionAsset.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UInputAction> InteractActionAsset(
+		TEXT("/Game/_Main/Input/IA_Interact.IA_Interact"));
+	if (InteractActionAsset.Succeeded())
+	{
+		InteractAction = InteractActionAsset.Object;
 	}
 
 	static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> HeroAttackSequenceAsset(
@@ -362,6 +386,15 @@ void ATheGoldenAgePlayerCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 			EnhancedInput->BindAction(CommWheelAction, ETriggerEvent::Completed, this, &ATheGoldenAgePlayerCharacter::CommWheelCompleted);
 			EnhancedInput->BindAction(CommWheelAction, ETriggerEvent::Canceled, this, &ATheGoldenAgePlayerCharacter::CommWheelCompleted);
 		}
+
+		if (!InteractAction)
+		{
+			InteractAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_Interact.IA_Interact"));
+		}
+		if (InteractAction)
+		{
+			EnhancedInput->BindAction(InteractAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::Interact);
+		}
 	}
 }
 
@@ -413,12 +446,17 @@ void ATheGoldenAgePlayerCharacter::Chat(const FInputActionValue& /*Value*/)
 		return;
 	}
 
+	if (IsChestMinigameActive())
+	{
+		return;
+	}
+
 	ChatWidget->RequestFocusChat();
 }
 
 void ATheGoldenAgePlayerCharacter::CommWheelStarted(const FInputActionValue& /*Value*/)
 {
-	if (!IsLocallyControlled() || IsDead() || IsLocalChatBlockingInput() || bCommWheelActive)
+	if (!IsLocallyControlled() || IsDead() || IsLocalChatBlockingInput() || bCommWheelActive || IsChestMinigameActive())
 	{
 		return;
 	}
@@ -556,12 +594,24 @@ void ATheGoldenAgePlayerCharacter::ApplyLocalCommWheelSelection(const FString& S
 
 void ATheGoldenAgePlayerCharacter::Move(const FInputActionValue& Value)
 {
+	const FVector2D MovementVector = Value.Get<FVector2D>();
+	LastChestMoveAxis = MovementVector;
+
+	if (ActiveLootChest && ActiveLootChest->IsMinigameActiveFor(this))
+	{
+		HandleChestMinigameMove(MovementVector);
+		if (UCharacterMovementComponent* MoveComp = GetCharacterMovement())
+		{
+			MoveComp->StopMovementImmediately();
+			MoveComp->Velocity = FVector::ZeroVector;
+		}
+		return;
+	}
+
 	if (IsDead() || IsPresenceBlockingMovement() || IsLocalChatBlockingInput() || bCommWheelActive)
 	{
 		return;
 	}
-
-	const FVector2D MovementVector = Value.Get<FVector2D>();
 	if (!Controller)
 	{
 		return;
@@ -629,7 +679,7 @@ void ATheGoldenAgePlayerCharacter::OnCameraRotateStarted()
 
 void ATheGoldenAgePlayerCharacter::Attack(const FInputActionValue& /*Value*/)
 {
-	if (IsLocalChatBlockingInput() || bCommWheelActive)
+	if (IsLocalChatBlockingInput() || bCommWheelActive || IsChestMinigameActive())
 	{
 		return;
 	}
@@ -1392,6 +1442,11 @@ void ATheGoldenAgePlayerCharacter::BindHealthBar()
 
 void ATheGoldenAgePlayerCharacter::HandleDied()
 {
+	if (ActiveLootChest && ActiveLootChest->IsMinigameActiveFor(this))
+	{
+		ActiveLootChest->CancelMinigame();
+	}
+
 	const bool bRecovering = PresencePose == ETheGoldenAgePresencePose::PlayingRecover;
 	ClearAttackPresentation();
 	if (bRecovering)
@@ -1425,5 +1480,124 @@ void ATheGoldenAgePlayerCharacter::HandleRespawned()
 	{
 		Movement->StopMovementImmediately();
 		Movement->SetMovementMode(MOVE_Walking);
+	}
+}
+
+void ATheGoldenAgePlayerCharacter::Interact(const FInputActionValue& /*Value*/)
+{
+	if (!IsLocallyControlled() || IsDead() || IsPresenceBlockingMovement() || IsLocalChatBlockingInput() || bCommWheelActive)
+	{
+		return;
+	}
+
+	if (IsChestMinigameActive())
+	{
+		return;
+	}
+
+	TryInteractWithNearestChest();
+}
+
+void ATheGoldenAgePlayerCharacter::NotifyChestMinigameStarted(ATheGoldenAgeLootChest* Chest)
+{
+	ActiveLootChest = Chest;
+	bChestMoveReadyForNextPress = LastChestMoveAxis.Size() <= 0.25f;
+}
+
+void ATheGoldenAgePlayerCharacter::NotifyChestMinigameEnded(ATheGoldenAgeLootChest* Chest)
+{
+	if (ActiveLootChest == Chest)
+	{
+		ActiveLootChest = nullptr;
+	}
+
+	bChestMoveReadyForNextPress = true;
+}
+
+void ATheGoldenAgePlayerCharacter::SetChestSolverIconVisible(bool bVisible)
+{
+	if (MiniGameIcon)
+	{
+		MiniGameIcon->SetHiddenInGame(!bVisible);
+	}
+}
+
+bool ATheGoldenAgePlayerCharacter::IsChestMinigameCancelRequested() const
+{
+	return IsDead();
+}
+
+ETheGoldenAgeChestArrowDirection ATheGoldenAgePlayerCharacter::ResolveChestDirectionFromMove(const FVector2D& MovementVector)
+{
+	if (FMath::Abs(MovementVector.X) > FMath::Abs(MovementVector.Y))
+	{
+		return MovementVector.X >= 0.f ? ETheGoldenAgeChestArrowDirection::Right : ETheGoldenAgeChestArrowDirection::Left;
+	}
+
+	return MovementVector.Y >= 0.f ? ETheGoldenAgeChestArrowDirection::Up : ETheGoldenAgeChestArrowDirection::Down;
+}
+
+void ATheGoldenAgePlayerCharacter::HandleChestMinigameMove(const FVector2D& MovementVector)
+{
+	if (!ActiveLootChest || !ActiveLootChest->IsMinigameActiveFor(this))
+	{
+		return;
+	}
+
+	static constexpr float MoveDeadZone = 0.25f;
+	const bool bHasInput = MovementVector.Size() > MoveDeadZone;
+	if (!bHasInput)
+	{
+		bChestMoveReadyForNextPress = true;
+		return;
+	}
+
+	if (!bChestMoveReadyForNextPress)
+	{
+		return;
+	}
+
+	ActiveLootChest->SubmitMoveDirection(ResolveChestDirectionFromMove(MovementVector));
+	bChestMoveReadyForNextPress = false;
+}
+
+void ATheGoldenAgePlayerCharacter::TryInteractWithNearestChest()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	TArray<AActor*> ChestActors;
+	UGameplayStatics::GetAllActorsOfClass(World, ATheGoldenAgeLootChest::StaticClass(), ChestActors);
+
+	ATheGoldenAgeLootChest* BestChest = nullptr;
+	float BestDistSq = TNumericLimits<float>::Max();
+
+	for (AActor* Actor : ChestActors)
+	{
+		ATheGoldenAgeLootChest* Chest = Cast<ATheGoldenAgeLootChest>(Actor);
+		if (!Chest || Chest->IsOpen() || Chest->IsMinigameActive() || !Chest->IsPlayerInRange(this))
+		{
+			continue;
+		}
+
+		if (!Chest->GetSolverName().IsEmpty())
+		{
+			continue;
+		}
+
+		const float DistSq = FVector::DistSquared(GetActorLocation(), Chest->GetActorLocation());
+		if (DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			BestChest = Chest;
+		}
+	}
+
+	if (BestChest)
+	{
+		BestChest->RequestStartFromLocal(this);
 	}
 }

@@ -3,6 +3,7 @@
 #include "Character/TheGoldenAgePlayerCharacter.h"
 #include "Game/TheGoldenAgeGameMode.h"
 #include "Spacetime/TheGoldenAgeMonsterSync.h"
+#include "Spacetime/TheGoldenAgeLootChestSync.h"
 #include "Connection/Credentials.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
@@ -534,6 +535,15 @@ void UTheGoldenAgePlayerSync::Disconnect()
 			Conn->Db->Monster->OnUpdate.RemoveDynamic(Monsters, &UTheGoldenAgeMonsterSync::HandleMonsterUpdate);
 			Conn->Db->Monster->OnDelete.RemoveDynamic(Monsters, &UTheGoldenAgeMonsterSync::HandleMonsterDelete);
 		}
+		if (UTheGoldenAgeLootChestSync* Chests = GetWorld() ? GetWorld()->GetSubsystem<UTheGoldenAgeLootChestSync>() : nullptr)
+		{
+			if (Conn->Db && Conn->Db->LootChest)
+			{
+				Conn->Db->LootChest->OnInsert.RemoveDynamic(Chests, &UTheGoldenAgeLootChestSync::HandleChestInsert);
+				Conn->Db->LootChest->OnUpdate.RemoveDynamic(Chests, &UTheGoldenAgeLootChestSync::HandleChestUpdate);
+				Conn->Db->LootChest->OnDelete.RemoveDynamic(Chests, &UTheGoldenAgeLootChestSync::HandleChestDelete);
+			}
+		}
 		if (Conn->Db && Conn->Db->Player)
 		{
 			Conn->Db->Player->OnInsert.RemoveDynamic(this, &UTheGoldenAgePlayerSync::HandlePlayerInsert);
@@ -619,6 +629,17 @@ void UTheGoldenAgePlayerSync::HandleConnect(UDbConnection* InConn, FSpacetimeDBI
 		}
 	}
 
+	if (UTheGoldenAgeLootChestSync* Chests = GetWorld()->GetSubsystem<UTheGoldenAgeLootChestSync>())
+	{
+		Chests->SetConnection(InConn);
+		if (InConn->Db->LootChest)
+		{
+			InConn->Db->LootChest->OnInsert.AddDynamic(Chests, &UTheGoldenAgeLootChestSync::HandleChestInsert);
+			InConn->Db->LootChest->OnUpdate.AddDynamic(Chests, &UTheGoldenAgeLootChestSync::HandleChestUpdate);
+			InConn->Db->LootChest->OnDelete.AddDynamic(Chests, &UTheGoldenAgeLootChestSync::HandleChestDelete);
+		}
+	}
+
 	FOnSubscriptionApplied AppliedDelegate;
 	BIND_DELEGATE_SAFE(AppliedDelegate, this, UTheGoldenAgePlayerSync, HandleSubscriptionApplied);
 	InConn->SubscriptionBuilder()
@@ -664,6 +685,11 @@ void UTheGoldenAgePlayerSync::HandleDisconnect(UDbConnection* InConn, const FStr
 		Monsters->SetConnection(nullptr);
 	}
 
+	if (UTheGoldenAgeLootChestSync* Chests = GetWorld()->GetSubsystem<UTheGoldenAgeLootChestSync>())
+	{
+		Chests->Reset();
+	}
+
 	if (bPlayChosen)
 	{
 		ShowLoginWidget();
@@ -685,6 +711,10 @@ void UTheGoldenAgePlayerSync::HandleSubscriptionApplied(FSubscriptionEventContex
 	if (UTheGoldenAgeMonsterSync* Monsters = GetWorld()->GetSubsystem<UTheGoldenAgeMonsterSync>())
 	{
 		Monsters->SyncFromConnection();
+	}
+	if (UTheGoldenAgeLootChestSync* Chests = GetWorld()->GetSubsystem<UTheGoldenAgeLootChestSync>())
+	{
+		Chests->SyncFromConnection();
 	}
 
 	if (LoginWidget)
@@ -880,6 +910,10 @@ void UTheGoldenAgePlayerSync::HandleLoginReducer(
 	if (UTheGoldenAgeMonsterSync* Monsters = GetWorld()->GetSubsystem<UTheGoldenAgeMonsterSync>())
 	{
 		Monsters->SyncFromConnection();
+	}
+	if (UTheGoldenAgeLootChestSync* Chests = GetWorld()->GetSubsystem<UTheGoldenAgeLootChestSync>())
+	{
+		Chests->SyncFromConnection();
 	}
 
 	UE_LOG(LogTemp, Log, TEXT("Logged in as %s"), *LocalUsername);
@@ -1360,5 +1394,10 @@ void UTheGoldenAgePlayerSync::ApplyPlayerRow(const FPlayerType& Row, bool bPlayP
 		{
 			SendLocalTransform();
 		}
+	}
+
+	if (UTheGoldenAgeLootChestSync* Chests = GetWorld()->GetSubsystem<UTheGoldenAgeLootChestSync>())
+	{
+		Chests->RefreshSolverIcons();
 	}
 }

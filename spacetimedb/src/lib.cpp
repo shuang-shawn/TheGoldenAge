@@ -190,6 +190,50 @@ struct CommPing
 SPACETIMEDB_STRUCT(CommPing, sender, text, x, y, z, has_ground, sent_at)
 SPACETIMEDB_TABLE(CommPing, comm_ping, Public, true)
 
+// Public. One persistent row per loot chest. Clients spawn the actor from this table.
+// solver_name is the player currently in the unlock mini-game. Empty means the chest is free.
+// outcome: 0 none, 1 opened, 2 timer failed. Clients play Unlock or FailChest when it changes to 1 or 2.
+// updated_at stays so an existing database can migrate without deleting rows. Gameplay does not read it.
+struct LootChest
+{
+    uint64_t id;
+    DbVector3 position;
+    bool is_open;
+    std::string solver_name;
+    uint8_t outcome;
+    Timestamp updated_at;
+};
+SPACETIMEDB_STRUCT(LootChest, id, position, is_open, solver_name, outcome, updated_at)
+SPACETIMEDB_TABLE(LootChest, loot_chest, Public)
+FIELD_PrimaryKeyAutoInc(loot_chest, id)
+FIELD_Default(loot_chest, is_open, false)
+FIELD_Default(loot_chest, outcome, uint8_t{0})
+
+// Private. One row while a player is the solver. Disconnect and death look up this key
+// instead of scanning every chest. Clients never subscribe to it.
+struct LootChestClaim
+{
+    std::string solver_name;
+    uint64_t chest_id;
+};
+SPACETIMEDB_STRUCT(LootChestClaim, solver_name, chest_id)
+SPACETIMEDB_TABLE(LootChestClaim, loot_chest_claim, Private)
+FIELD_PrimaryKey(loot_chest_claim, solver_name)
+
+// Private. One shot, 10 seconds after a chest opens. The reducer closes it again.
+// chest_id is unique so a second open does not schedule a second timer.
+struct LootChestResetTimer
+{
+    uint64_t scheduled_id;
+    ScheduleAt scheduled_at;
+    uint64_t chest_id;
+};
+SPACETIMEDB_STRUCT(LootChestResetTimer, scheduled_id, scheduled_at, chest_id)
+SPACETIMEDB_TABLE(LootChestResetTimer, loot_chest_reset_timer, Private)
+FIELD_PrimaryKeyAutoInc(loot_chest_reset_timer, scheduled_id)
+FIELD_Unique(loot_chest_reset_timer, chest_id)
+SPACETIMEDB_SCHEDULE(loot_chest_reset_timer, 1, reset_loot_chest)
+
 namespace
 {
 constexpr size_t kMaxUsernameLength = 24;
@@ -201,8 +245,14 @@ constexpr float kMonsterHitRangeSlack = 100.f;
 constexpr int64_t kMonsterAttackHitCooldownMillis = 400;
 constexpr int64_t kPlayerRespawnDelayMillis = 1000;
 constexpr int64_t kMonsterRespawnDelayMillis = 1000;
+constexpr int64_t kLootChestResetDelayMillis = 10000;
+constexpr float kLootChestInteractRadius = 350.f;
+constexpr uint8_t kLootChestOutcomeNone = 0;
+constexpr uint8_t kLootChestOutcomeOpened = 1;
+constexpr uint8_t kLootChestOutcomeFailed = 2;
 
 void SchedulePlayerRespawn(ReducerContext& ctx, const Player& PlayerRow);
+void ReleaseLootChestsForPlayer(ReducerContext& ctx, const std::string& Name);
 
 bool IsValidUsername(const std::string& Name)
 {
@@ -316,6 +366,7 @@ void SetPlayerOfflineByConnection(ReducerContext& ctx)
     const ConnectionId Connection = *ctx.connection_id;
     if (auto Session = ctx.db[player_session_connection_id].find(Connection))
     {
+        ReleaseLootChestsForPlayer(ctx, Session->name);
         if (auto PlayerRow = ctx.db[player_name].find(Session->name))
         {
             PlayerRow->online = false;
@@ -707,6 +758,7 @@ void SchedulePlayerRespawn(ReducerContext& ctx, const Player& PlayerRow)
         return;
     }
 
+    ReleaseLootChestsForPlayer(ctx, PlayerRow.name);
     ctx.db[player_respawn_timer].insert(PlayerRespawnTimer{
         0,
         ScheduleAt::time(ctx.timestamp + TimeDuration::from_millis(kPlayerRespawnDelayMillis)),
@@ -770,12 +822,76 @@ void SeedMonstersIfEmpty(ReducerContext& ctx)
     ctx.db[monster].insert(MakeMonster(1, GhostFishSpawn, Rotation, ctx.timestamp));
     LOG_INFO("Seeded Chest Monster and Ghost Fish");
 }
+
+float HorizontalDistance(const DbVector3& A, const DbVector3& B)
+{
+    const float DX = A.x - B.x;
+    const float DY = A.y - B.y;
+    return std::sqrt(DX * DX + DY * DY);
+}
+
+void ReleaseLootChestsForPlayer(ReducerContext& ctx, const std::string& Name)
+{
+    if (Name.empty())
+    {
+        return;
+    }
+
+    const auto Claim = ctx.db[loot_chest_claim_solver_name].find(Name);
+    if (!Claim)
+    {
+        return;
+    }
+
+    const uint64_t ChestId = Claim->chest_id;
+    ctx.db[loot_chest_claim_solver_name].delete_by_key(Name);
+
+    if (auto Row = ctx.db[loot_chest_id].find(ChestId))
+    {
+        if (Row->solver_name == Name)
+        {
+            Row->solver_name.clear();
+            Row->outcome = kLootChestOutcomeNone;
+            Row->updated_at = ctx.timestamp;
+            ctx.db[loot_chest_id].update(*Row);
+        }
+    }
+}
+
+bool HasPendingLootChestReset(ReducerContext& ctx, uint64_t ChestId)
+{
+    if (ctx.db[loot_chest_reset_timer_chest_id].find(ChestId))
+    {
+        return true;
+    }
+
+    return false;
+}
+
+void SeedLootChestsIfEmpty(ReducerContext& ctx)
+{
+    if (ctx.db[loot_chest].count() > 0)
+    {
+        return;
+    }
+
+    ctx.db[loot_chest].insert(LootChest{
+        0,
+        DbVector3{-270.f, 3320.f, 0.f},
+        false,
+        std::string(),
+        kLootChestOutcomeNone,
+        ctx.timestamp
+    });
+    LOG_INFO("Seeded loot chest at (-270, 3320)");
+}
 } // namespace
 
 SPACETIMEDB_INIT(init, ReducerContext ctx)
 {
     LOG_INFO("TheGoldenAge module ready");
     SeedMonstersIfEmpty(ctx);
+    SeedLootChestsIfEmpty(ctx);
     EnsureMonsterTick(ctx);
     return Ok();
 }
@@ -784,6 +900,207 @@ SPACETIMEDB_INIT(init, ReducerContext ctx)
 SPACETIMEDB_REDUCER(seed_monsters, ReducerContext ctx)
 {
     SeedMonstersIfEmpty(ctx);
+    return Ok();
+}
+
+SPACETIMEDB_REDUCER(seed_loot_chests, ReducerContext ctx)
+{
+    SeedLootChestsIfEmpty(ctx);
+    return Ok();
+}
+
+SPACETIMEDB_REDUCER(start_loot_chest, ReducerContext ctx, uint64_t chest_id)
+{
+    if (!ctx.connection_id)
+    {
+        return Err("Not logged in");
+    }
+
+    const auto Session = ctx.db[player_session_connection_id].find(*ctx.connection_id);
+    if (!Session)
+    {
+        return Err("Not logged in");
+    }
+
+    const auto PlayerRow = ctx.db[player_name].find(Session->name);
+    if (!PlayerRow || !PlayerRow->online)
+    {
+        return Err("Not logged in");
+    }
+
+    if (PlayerRow->health <= 0.f)
+    {
+        return Err("Dead");
+    }
+
+    auto Chest = ctx.db[loot_chest_id].find(chest_id);
+    if (!Chest)
+    {
+        return Err("Unknown chest");
+    }
+
+    if (Chest->is_open)
+    {
+        return Err("Chest is open");
+    }
+
+    if (!Chest->solver_name.empty() && Chest->solver_name != PlayerRow->name)
+    {
+        return Err("Chest is busy");
+    }
+
+    if (HorizontalDistance(PlayerRow->position, Chest->position) > kLootChestInteractRadius)
+    {
+        return Err("Too far");
+    }
+
+    if (Chest->solver_name == PlayerRow->name && Chest->outcome == kLootChestOutcomeNone)
+    {
+        return Ok();
+    }
+
+    if (const auto ExistingClaim = ctx.db[loot_chest_claim_solver_name].find(PlayerRow->name))
+    {
+        if (ExistingClaim->chest_id != chest_id)
+        {
+            return Err("Already solving a chest");
+        }
+    }
+    else
+    {
+        ctx.db[loot_chest_claim].insert(LootChestClaim{PlayerRow->name, chest_id});
+    }
+
+    Chest->solver_name = PlayerRow->name;
+    Chest->outcome = kLootChestOutcomeNone;
+    Chest->updated_at = ctx.timestamp;
+    ctx.db[loot_chest_id].update(*Chest);
+    return Ok();
+}
+
+SPACETIMEDB_REDUCER(complete_loot_chest, ReducerContext ctx, uint64_t chest_id)
+{
+    if (!ctx.connection_id)
+    {
+        return Err("Not logged in");
+    }
+
+    const auto Session = ctx.db[player_session_connection_id].find(*ctx.connection_id);
+    if (!Session)
+    {
+        return Err("Not logged in");
+    }
+
+    auto Chest = ctx.db[loot_chest_id].find(chest_id);
+    if (!Chest)
+    {
+        return Err("Unknown chest");
+    }
+
+    if (Chest->solver_name != Session->name)
+    {
+        return Err("Not your chest");
+    }
+
+    ctx.db[loot_chest_claim_solver_name].delete_by_key(Session->name);
+    Chest->is_open = true;
+    Chest->solver_name.clear();
+    Chest->outcome = kLootChestOutcomeOpened;
+    Chest->updated_at = ctx.timestamp;
+    ctx.db[loot_chest_id].update(*Chest);
+
+    if (!HasPendingLootChestReset(ctx, chest_id))
+    {
+        ctx.db[loot_chest_reset_timer].insert(LootChestResetTimer{
+            0,
+            ScheduleAt::time(ctx.timestamp + TimeDuration::from_millis(kLootChestResetDelayMillis)),
+            chest_id
+        });
+    }
+
+    return Ok();
+}
+
+SPACETIMEDB_REDUCER(fail_loot_chest, ReducerContext ctx, uint64_t chest_id)
+{
+    if (!ctx.connection_id)
+    {
+        return Err("Not logged in");
+    }
+
+    const auto Session = ctx.db[player_session_connection_id].find(*ctx.connection_id);
+    if (!Session)
+    {
+        return Err("Not logged in");
+    }
+
+    auto Chest = ctx.db[loot_chest_id].find(chest_id);
+    if (!Chest)
+    {
+        return Err("Unknown chest");
+    }
+
+    if (Chest->solver_name != Session->name)
+    {
+        return Err("Not your chest");
+    }
+
+    ctx.db[loot_chest_claim_solver_name].delete_by_key(Session->name);
+    Chest->solver_name.clear();
+    Chest->is_open = false;
+    Chest->outcome = kLootChestOutcomeFailed;
+    Chest->updated_at = ctx.timestamp;
+    ctx.db[loot_chest_id].update(*Chest);
+    return Ok();
+}
+
+SPACETIMEDB_REDUCER(cancel_loot_chest, ReducerContext ctx, uint64_t chest_id)
+{
+    if (!ctx.connection_id)
+    {
+        return Err("Not logged in");
+    }
+
+    const auto Session = ctx.db[player_session_connection_id].find(*ctx.connection_id);
+    if (!Session)
+    {
+        return Err("Not logged in");
+    }
+
+    auto Chest = ctx.db[loot_chest_id].find(chest_id);
+    if (!Chest || Chest->solver_name != Session->name)
+    {
+        return Ok();
+    }
+
+    ctx.db[loot_chest_claim_solver_name].delete_by_key(Session->name);
+    Chest->solver_name.clear();
+    Chest->outcome = kLootChestOutcomeNone;
+    Chest->updated_at = ctx.timestamp;
+    ctx.db[loot_chest_id].update(*Chest);
+    return Ok();
+}
+
+SPACETIMEDB_REDUCER(reset_loot_chest, ReducerContext ctx, LootChestResetTimer timer)
+{
+    if (auto Chest = ctx.db[loot_chest_id].find(timer.chest_id))
+    {
+        if (!Chest->is_open && Chest->solver_name.empty() && Chest->outcome == kLootChestOutcomeNone)
+        {
+            return Ok();
+        }
+
+        if (!Chest->solver_name.empty())
+        {
+            ctx.db[loot_chest_claim_solver_name].delete_by_key(Chest->solver_name);
+            Chest->solver_name.clear();
+        }
+        Chest->is_open = false;
+        Chest->outcome = kLootChestOutcomeNone;
+        Chest->updated_at = ctx.timestamp;
+        ctx.db[loot_chest_id].update(*Chest);
+    }
+
     return Ok();
 }
 
