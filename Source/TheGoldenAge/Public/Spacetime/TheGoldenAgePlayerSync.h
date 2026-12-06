@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "ModuleBindings/SpacetimeDBClient.g.h"
 #include "ModuleBindings/Types/ChatMessageType.g.h"
+#include "ModuleBindings/Types/CommPingType.g.h"
 #include "Player/TheGoldenAgePlayerRole.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "TheGoldenAgePlayerSync.generated.h"
@@ -49,6 +50,9 @@ public:
 	/** Sends trimmed chat text through the send_chat reducer. */
 	void SendChatMessage(const FString& Text);
 
+	/** Broadcasts a comm-wheel selection to all subscribed clients. */
+	void SendCommPing(const FString& Text, const FVector& GroundLocation, bool bHasGround);
+
 	UTheGoldenAgeChatWidget* GetChatWidget() const { return ChatWidget; }
 
 private:
@@ -80,6 +84,7 @@ private:
 	void ShowChatWidget();
 	void DismissChatWidget();
 	void SetGameplayInputBlocked(bool bBlocked);
+	static void PrintCommPingBroadcast(const FString& Sender, const FString& Text, const FVector& GroundLocation, bool bHasGround);
 
 	UFUNCTION()
 	void HandlePlayRequested();
@@ -123,6 +128,9 @@ private:
 
 	UFUNCTION()
 	void HandleChatMessageInsert(const FEventContext& Context, const FChatMessageType& NewRow);
+
+	UFUNCTION()
+	void HandleCommPingInsert(const FEventContext& Context, const FCommPingType& NewRow);
 
 	UPROPERTY()
 	TObjectPtr<UDbConnection> Conn;

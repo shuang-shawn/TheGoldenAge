@@ -176,6 +176,20 @@ struct ChatMessage
 SPACETIMEDB_STRUCT(ChatMessage, sender, text, sent_at)
 SPACETIMEDB_TABLE(ChatMessage, chat_message, Public, true)
 
+// Public event table. Rows are delivered to subscribed clients once and are not stored.
+struct CommPing
+{
+    std::string sender;
+    std::string text;
+    float x;
+    float y;
+    float z;
+    bool has_ground;
+    Timestamp sent_at;
+};
+SPACETIMEDB_STRUCT(CommPing, sender, text, x, y, z, has_ground, sent_at)
+SPACETIMEDB_TABLE(CommPing, comm_ping, Public, true)
+
 namespace
 {
 constexpr size_t kMaxUsernameLength = 24;
@@ -1122,5 +1136,44 @@ SPACETIMEDB_REDUCER(send_chat, ReducerContext ctx, std::string text)
     }
 
     ctx.db[chat_message].insert(ChatMessage{PlayerRow->name, text, ctx.timestamp});
+    return Ok();
+}
+
+bool IsAllowedCommPingText(const std::string& text)
+{
+    return text == "follow me" || text == "danger" || text == "need help" || text == "wait";
+}
+
+SPACETIMEDB_REDUCER(send_comm_ping, ReducerContext ctx, std::string text, float x, float y, float z, bool has_ground)
+{
+    if (!ctx.connection_id)
+    {
+        return Err("Not logged in");
+    }
+
+    const auto Session = ctx.db[player_session_connection_id].find(*ctx.connection_id);
+    if (!Session)
+    {
+        return Err("Not logged in");
+    }
+
+    auto PlayerRow = ctx.db[player_name].find(Session->name);
+    if (!PlayerRow || !PlayerRow->online)
+    {
+        return Err("Not logged in");
+    }
+
+    text = TrimWhitespace(text);
+    if (!IsAllowedCommPingText(text))
+    {
+        return Err("Invalid comm ping");
+    }
+
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+    {
+        return Err("Invalid ground position");
+    }
+
+    ctx.db[comm_ping].insert(CommPing{PlayerRow->name, text, x, y, z, has_ground, ctx.timestamp});
     return Ok();
 }

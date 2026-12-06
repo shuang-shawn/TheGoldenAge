@@ -19,8 +19,10 @@
 #include "ModuleBindings/Reducers/MonsterAttackPlayer.g.h"
 #include "ModuleBindings/Reducers/SeedMonsters.g.h"
 #include "ModuleBindings/Reducers/SendChat.g.h"
+#include "ModuleBindings/Reducers/SendCommPing.g.h"
 #include "ModuleBindings/Reducers/UpdatePlayerTransform.g.h"
 #include "ModuleBindings/Types/ChatMessageType.g.h"
+#include "ModuleBindings/Types/CommPingType.g.h"
 #include "ModuleBindings/Types/DbRotatorType.g.h"
 #include "ModuleBindings/Types/DbVector3Type.g.h"
 #include "ModuleBindings/Types/MonsterType.g.h"
@@ -39,6 +41,7 @@ class USubscriptionHandle;
 
 /** Forward declaration for tables */
 class UChatMessageTable;
+class UCommPingTable;
 class UMonsterTable;
 class UPlayerTable;
 /***/
@@ -117,6 +120,7 @@ enum class EReducerTag : uint8
     MonsterAttackPlayer,
     SeedMonsters,
     SendChat,
+    SendCommPing,
     UpdatePlayerTransform
 };
 
@@ -129,7 +133,7 @@ public:
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
     EReducerTag Tag = static_cast<EReducerTag>(0);
 
-    TVariant<FDamageMonsterArgs, FDamagePlayerArgs, FEnsureMonsterTickArgs, FLoginArgs, FMonsterAttackPlayerArgs, FSeedMonstersArgs, FSendChatArgs, FUpdatePlayerTransformArgs> Data;
+    TVariant<FDamageMonsterArgs, FDamagePlayerArgs, FEnsureMonsterTickArgs, FLoginArgs, FMonsterAttackPlayerArgs, FSeedMonstersArgs, FSendChatArgs, FSendCommPingArgs, FUpdatePlayerTransformArgs> Data;
 
     // Optional metadata
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
@@ -249,6 +253,22 @@ public:
         return Data.Get<FSendChatArgs>();
     }
 
+    static FReducer SendCommPing(const FSendCommPingArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::SendCommPing;
+        Out.Data.Set<FSendCommPingArgs>(Value);
+        Out.ReducerName = TEXT("send_comm_ping");
+        return Out;
+    }
+
+    FORCEINLINE bool IsSendCommPing() const { return Tag == EReducerTag::SendCommPing; }
+    FORCEINLINE FSendCommPingArgs GetAsSendCommPing() const
+    {
+        ensureMsgf(IsSendCommPing(), TEXT("Reducer does not hold SendCommPing!"));
+        return Data.Get<FSendCommPingArgs>();
+    }
+
     static FReducer UpdatePlayerTransform(const FUpdatePlayerTransformArgs& Value)
     {
         FReducer Out;
@@ -284,6 +304,8 @@ public:
             return GetAsSeedMonsters() == Other.GetAsSeedMonsters();
         case EReducerTag::SendChat:
             return GetAsSendChat() == Other.GetAsSendChat();
+        case EReducerTag::SendCommPing:
+            return GetAsSendCommPing() == Other.GetAsSendCommPing();
         case EReducerTag::UpdatePlayerTransform:
             return GetAsUpdatePlayerTransform() == Other.GetAsUpdatePlayerTransform();
         default: return false;
@@ -388,6 +410,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FSendChatArgs GetAsSendChat(const FReducer& Reducer) {
         return Reducer.GetAsSendChat();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer SendCommPing(const FSendCommPingArgs& Value) {
+        return FReducer::SendCommPing(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsSendCommPing(const FReducer& Reducer) { return Reducer.IsSendCommPing(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FSendCommPingArgs GetAsSendCommPing(const FReducer& Reducer) {
+        return Reducer.GetAsSendCommPing();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -820,6 +855,9 @@ public:
     UChatMessageTable* ChatMessage;
 
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
+    UCommPingTable* CommPing;
+
+    UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
     UMonsterTable* Monster;
 
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
@@ -934,6 +972,24 @@ public:
     bool InvokeSendChat(const FReducerEventContext& Context, const USendChatReducer* Args);
     bool InvokeSendChatWithArgs(const FReducerEventContext& Context, const FSendChatArgs& Args);
 
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_SixParams(
+        FSendCommPingHandler,
+        const FReducerEventContext&, Context,
+        const FString&, Text,
+        float, X,
+        float, Y,
+        float, Z,
+        bool, HasGround
+    );
+    UPROPERTY(BlueprintAssignable, Category="SpacetimeDB")
+    FSendCommPingHandler OnSendCommPing;
+
+    UFUNCTION(BlueprintCallable, Category="SpacetimeDB")
+    void SendCommPing(const FString& Text, const float X, const float Y, const float Z, const bool HasGround);
+
+    bool InvokeSendCommPing(const FReducerEventContext& Context, const USendCommPingReducer* Args);
+    bool InvokeSendCommPingWithArgs(const FReducerEventContext& Context, const FSendCommPingArgs& Args);
+
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(
         FUpdatePlayerTransformHandler,
         const FReducerEventContext&, Context,
@@ -985,6 +1041,8 @@ private:
 // QueryBuilder types
 struct THEGOLDENAGE_API FChatMessageCols;
 struct THEGOLDENAGE_API FChatMessageIxCols;
+struct THEGOLDENAGE_API FCommPingCols;
+struct THEGOLDENAGE_API FCommPingIxCols;
 struct THEGOLDENAGE_API FMonsterCols;
 struct THEGOLDENAGE_API FMonsterIxCols;
 struct THEGOLDENAGE_API FPlayerCols;
@@ -1003,6 +1061,27 @@ struct THEGOLDENAGE_API FChatMessageCols
 struct THEGOLDENAGE_API FChatMessageIxCols
 {
     explicit FChatMessageIxCols(const char* TableName)
+ {}
+
+};
+
+struct THEGOLDENAGE_API FCommPingCols
+{
+    explicit FCommPingCols(const char* TableName)
+        : Sender(TableName, "sender"), Text(TableName, "text"), X(TableName, "x"), Y(TableName, "y"), Z(TableName, "z"), HasGround(TableName, "has_ground"), SentAt(TableName, "sent_at") {}
+
+    ::SpacetimeDB::query_builder::Col<FCommPingType, FString> Sender;
+    ::SpacetimeDB::query_builder::Col<FCommPingType, FString> Text;
+    ::SpacetimeDB::query_builder::Col<FCommPingType, float> X;
+    ::SpacetimeDB::query_builder::Col<FCommPingType, float> Y;
+    ::SpacetimeDB::query_builder::Col<FCommPingType, float> Z;
+    ::SpacetimeDB::query_builder::Col<FCommPingType, bool> HasGround;
+    ::SpacetimeDB::query_builder::Col<FCommPingType, FSpacetimeDBTimestamp> SentAt;
+};
+
+struct THEGOLDENAGE_API FCommPingIxCols
+{
+    explicit FCommPingIxCols(const char* TableName)
  {}
 
 };
@@ -1075,6 +1154,7 @@ namespace SpacetimeDB::query_builder
 struct THEGOLDENAGE_API FFrom
 {
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FChatMessageType, FChatMessageCols, FChatMessageIxCols> ChatMessage() const { return ::SpacetimeDB::query_builder::Table<FChatMessageType, FChatMessageCols, FChatMessageIxCols>("chat_message", FChatMessageCols("chat_message"), FChatMessageIxCols("chat_message")); }
+    [[nodiscard]] ::SpacetimeDB::query_builder::Table<FCommPingType, FCommPingCols, FCommPingIxCols> CommPing() const { return ::SpacetimeDB::query_builder::Table<FCommPingType, FCommPingCols, FCommPingIxCols>("comm_ping", FCommPingCols("comm_ping"), FCommPingIxCols("comm_ping")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FMonsterType, FMonsterCols, FMonsterIxCols> Monster() const { return ::SpacetimeDB::query_builder::Table<FMonsterType, FMonsterCols, FMonsterIxCols>("monster", FMonsterCols("monster"), FMonsterIxCols("monster")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FPlayerType, FPlayerCols, FPlayerIxCols> Player() const { return ::SpacetimeDB::query_builder::Table<FPlayerType, FPlayerCols, FPlayerIxCols>("player", FPlayerCols("player"), FPlayerIxCols("player")); }
 };
@@ -1087,6 +1167,7 @@ struct THEGOLDENAGE_API FQueryBuilder
     {
         TArray<FString> Sql;
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.ChatMessage().into_sql().c_str())));
+        Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.CommPing().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.Monster().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.Player().into_sql().c_str())));
         return Sql;
@@ -1119,6 +1200,18 @@ struct THEGOLDENAGE_API FBlueprintPredicate
 
 USTRUCT(BlueprintType)
 struct THEGOLDENAGE_API FChatMessageQuery
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString Sql;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString ResultSourceName;
+};
+
+USTRUCT(BlueprintType)
+struct THEGOLDENAGE_API FCommPingQuery
 {
     GENERATED_BODY()
 
@@ -1339,6 +1432,98 @@ public:
 
     UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|ChatMessage", meta=(DisplayName="ChatMessage Where"))
     static FChatMessageQuery ChatMessageWhere(FChatMessageQuery Query, const FBlueprintPredicate& Predicate)
+    {
+        if (Query.ResultSourceName != Predicate.ResultSourceName || Predicate.Sql.IsEmpty())
+        {
+            return Query;
+        }
+        Query.Sql = AppendPredicate(Query.Sql, Predicate.Sql);
+        return Query;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CommPing", meta=(DisplayName="From CommPing"))
+    static FCommPingQuery FromCommPing()
+    {
+        FCommPingQuery Query;
+        Query.Sql = FString(UTF8_TO_TCHAR(FQueryBuilder().From.CommPing().into_sql().c_str()));
+        Query.ResultSourceName = TEXT("comm_ping");
+        return Query;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CommPing", meta=(DisplayName="To Query", BlueprintAutocast))
+    static FBlueprintQuery Conv_CommPingQueryToBlueprintQuery(const FCommPingQuery& Query)
+    {
+        FBlueprintQuery GenericQuery;
+        GenericQuery.Sql = Query.Sql;
+        GenericQuery.ResultSourceName = Query.ResultSourceName;
+        return GenericQuery;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CommPing|Columns", meta=(DisplayName="CommPing Sender"))
+    static FBlueprintStringColumn CommPingSender(const FCommPingQuery& Query)
+    {
+        FBlueprintStringColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("comm_ping") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("sender");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CommPing|Columns", meta=(DisplayName="CommPing Text"))
+    static FBlueprintStringColumn CommPingText(const FCommPingQuery& Query)
+    {
+        FBlueprintStringColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("comm_ping") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("text");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CommPing|Columns", meta=(DisplayName="CommPing X"))
+    static FBlueprintFloatColumn CommPingX(const FCommPingQuery& Query)
+    {
+        FBlueprintFloatColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("comm_ping") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("x");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CommPing|Columns", meta=(DisplayName="CommPing Y"))
+    static FBlueprintFloatColumn CommPingY(const FCommPingQuery& Query)
+    {
+        FBlueprintFloatColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("comm_ping") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("y");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CommPing|Columns", meta=(DisplayName="CommPing Z"))
+    static FBlueprintFloatColumn CommPingZ(const FCommPingQuery& Query)
+    {
+        FBlueprintFloatColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("comm_ping") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("z");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CommPing|Columns", meta=(DisplayName="CommPing HasGround"))
+    static FBlueprintBoolColumn CommPingHasGround(const FCommPingQuery& Query)
+    {
+        FBlueprintBoolColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("comm_ping") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("has_ground");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CommPing|Columns", meta=(DisplayName="CommPing SentAt"))
+    static FBlueprintTimestampColumn CommPingSentAt(const FCommPingQuery& Query)
+    {
+        FBlueprintTimestampColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("comm_ping") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("sent_at");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CommPing", meta=(DisplayName="CommPing Where"))
+    static FCommPingQuery CommPingWhere(FCommPingQuery Query, const FBlueprintPredicate& Predicate)
     {
         if (Query.ResultSourceName != Predicate.ResultSourceName || Predicate.Sql.IsEmpty())
         {
@@ -1928,6 +2113,8 @@ public:
     USubscriptionBuilder* AddBlueprintQuery(const FBlueprintQuery& Query);
 
     USubscriptionBuilder* AddChatMessageQuery(const FChatMessageQuery& Query);
+
+    USubscriptionBuilder* AddCommPingQuery(const FCommPingQuery& Query);
 
     USubscriptionBuilder* AddMonsterQuery(const FMonsterQuery& Query);
 

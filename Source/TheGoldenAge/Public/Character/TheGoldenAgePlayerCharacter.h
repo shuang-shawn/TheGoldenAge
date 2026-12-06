@@ -10,6 +10,7 @@
 class UAnimSequenceBase;
 class UCameraComponent;
 class UInputAction;
+class UTheGoldenAgeCommWheelWidget;
 class USpringArmComponent;
 class UWidgetComponent;
 
@@ -65,6 +66,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Chat")
 	void Chat(const struct FInputActionValue& Value);
+
+	void CommWheelStarted(const struct FInputActionValue& Value);
+	void CommWheelCompleted(const struct FInputActionValue& Value);
 
 	/** Snaps the character to a world-horizontal facing direction (e.g. combat aim from the Player Controller). */
 	UFUNCTION(BlueprintCallable, Category = "Movement")
@@ -145,6 +149,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> ChatAction;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> CommWheelAction;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Movement")
 	float MinMovingSpeed = 10.f;
 
@@ -204,9 +211,22 @@ protected:
 	void PushHeroAttackAnimState(UAnimInstance* AnimInstance);
 	void BindHealthBar();
 	bool IsLocalChatBlockingInput() const;
+	void UpdateCommWheelPresentation();
+	void OpenCommWheel();
+	void CloseCommWheelAndResolve();
+	void ApplyLocalCommWheelSelection(const FString& SelectionText);
+	void PrintCommWheelLine(const FString& Line) const;
 
 	UFUNCTION()
 	void HandleDied();
+
+	bool bCommWheelActive = false;
+	FVector2D CommWheelAnchorScreen = FVector2D::ZeroVector;
+	FVector CommWheelGroundPoint = FVector::ZeroVector;
+	bool bCommWheelHasGround = false;
+
+	UPROPERTY()
+	TObjectPtr<UTheGoldenAgeCommWheelWidget> CommWheelWidget;
 
 	ETheGoldenAgeBattleMoveDirection SelectBattleMoveDirection(const FVector& WorldVelocity) const;
 	FVector GetLocomotionVelocity() const;

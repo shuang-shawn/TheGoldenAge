@@ -1,5 +1,7 @@
 #include "Spacetime/TheGoldenAgePlayerSync.h"
 
+#include "Engine/Engine.h"
+
 #include "Character/TheGoldenAgePlayerCharacter.h"
 #include "Game/TheGoldenAgeGameMode.h"
 #include "Spacetime/TheGoldenAgeMonsterSync.h"
@@ -8,8 +10,11 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "ModuleBindings/Tables/ChatMessageTable.g.h"
+#include "ModuleBindings/Tables/CommPingTable.g.h"
 #include "ModuleBindings/Tables/PlayerTable.g.h"
 #include "UI/TheGoldenAgeChatWidget.h"
+#include "UI/TheGoldenAgeCommPingMarker.h"
+#include "UI/TheGoldenAgeCommWheelSettings.h"
 #include "UI/TheGoldenAgeLoginWidget.h"
 #include "UI/TheGoldenAgePlayMenuWidget.h"
 #include "Components/CapsuleComponent.h"
@@ -540,6 +545,10 @@ void UTheGoldenAgePlayerSync::Disconnect()
 		{
 			Conn->Db->ChatMessage->OnInsert.RemoveDynamic(this, &UTheGoldenAgePlayerSync::HandleChatMessageInsert);
 		}
+		if (Conn->Db && Conn->Db->CommPing)
+		{
+			Conn->Db->CommPing->OnInsert.RemoveDynamic(this, &UTheGoldenAgePlayerSync::HandleCommPingInsert);
+		}
 	}
 
 	if (Monsters)
@@ -592,6 +601,10 @@ void UTheGoldenAgePlayerSync::HandleConnect(UDbConnection* InConn, FSpacetimeDBI
 	if (InConn->Db->ChatMessage)
 	{
 		InConn->Db->ChatMessage->OnInsert.AddDynamic(this, &UTheGoldenAgePlayerSync::HandleChatMessageInsert);
+	}
+	if (InConn->Db->CommPing)
+	{
+		InConn->Db->CommPing->OnInsert.AddDynamic(this, &UTheGoldenAgePlayerSync::HandleCommPingInsert);
 	}
 
 	InConn->Reducers->OnLogin.AddDynamic(this, &UTheGoldenAgePlayerSync::HandleLoginReducer);
@@ -934,6 +947,72 @@ void UTheGoldenAgePlayerSync::SendChatMessage(const FString& Text)
 	}
 
 	Conn->Reducers->SendChat(Trimmed);
+}
+
+void UTheGoldenAgePlayerSync::SendCommPing(const FString& Text, const FVector& GroundLocation, bool bHasGround)
+{
+	if (!Conn || !Conn->Reducers || !bLoggedIn)
+	{
+		return;
+	}
+
+	const FString Trimmed = Text.TrimStartAndEnd();
+	if (Trimmed.IsEmpty())
+	{
+		return;
+	}
+
+	Conn->Reducers->SendCommPing(Trimmed, GroundLocation.X, GroundLocation.Y, GroundLocation.Z, bHasGround);
+}
+
+void UTheGoldenAgePlayerSync::HandleCommPingInsert(const FEventContext& Context, const FCommPingType& NewRow)
+{
+	(void)Context;
+	const FVector GroundLocation(NewRow.X, NewRow.Y, NewRow.Z);
+	PrintCommPingBroadcast(NewRow.Sender, NewRow.Text, GroundLocation, NewRow.HasGround);
+
+	if (!NewRow.HasGround)
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	const UTheGoldenAgeCommWheelSettings* CommSettings = UTheGoldenAgeCommWheelSettings::Get();
+	const float MarkerHeight = CommSettings ? CommSettings->MarkerHeightCm : 90.f;
+	const FVector MarkerLocation = GroundLocation + FVector(0.f, 0.f, MarkerHeight);
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ATheGoldenAgeCommPingMarker* Marker = World->SpawnActor<ATheGoldenAgeCommPingMarker>(
+		MarkerLocation,
+		FRotator::ZeroRotator,
+		SpawnParams);
+	if (Marker)
+	{
+		Marker->ApplyPing(NewRow.Text);
+		const bool bSenderIsLocal = NewRow.Sender.Equals(GetLocalUsername(), ESearchCase::IgnoreCase);
+		Marker->PlayForLocalPlayer(NewRow.Text, GroundLocation, bSenderIsLocal);
+	}
+}
+
+void UTheGoldenAgePlayerSync::PrintCommPingBroadcast(
+	const FString& Sender,
+	const FString& Text,
+	const FVector& GroundLocation,
+	bool bHasGround)
+{
+	const FString Line = bHasGround
+		? FString::Printf(TEXT("%s: %s ground %f %f %f"), *Sender, *Text, GroundLocation.X, GroundLocation.Y, GroundLocation.Z)
+		: FString::Printf(TEXT("%s: %s"), *Sender, *Text);
+	UE_LOG(LogTemp, Log, TEXT("[Comm] %s"), *Line);
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 4.f, FColor::Cyan, FString::Printf(TEXT("[Comm] %s"), *Line));
+	}
 }
 
 void UTheGoldenAgePlayerSync::RequestLocalDamage(float Amount)

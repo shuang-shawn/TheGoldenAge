@@ -5,6 +5,7 @@
 #include "DBCache/WithBsatn.h"
 #include "BSATN/UEBSATNHelpers.h"
 #include "ModuleBindings/Tables/ChatMessageTable.g.h"
+#include "ModuleBindings/Tables/CommPingTable.g.h"
 #include "ModuleBindings/Tables/MonsterTable.g.h"
 #include "ModuleBindings/Tables/PlayerTable.g.h"
 
@@ -20,6 +21,7 @@ UDbConnection::UDbConnection(const FObjectInitializer& ObjectInitializer) : Supe
 	Procedures->Conn = this;
 
 	RegisterTable<FChatMessageType, UChatMessageTable, FEventContext>(TEXT("chat_message"), Db->ChatMessage);
+	RegisterTable<FCommPingType, UCommPingTable, FEventContext>(TEXT("comm_ping"), Db->CommPing);
 	RegisterTable<FMonsterType, UMonsterTable, FEventContext>(TEXT("monster"), Db->Monster);
 	RegisterTable<FPlayerType, UPlayerTable, FEventContext>(TEXT("player"), Db->Player);
 }
@@ -57,12 +59,14 @@ void URemoteTables::Initialize()
 
 	/** Creating tables */
 	ChatMessage = NewObject<UChatMessageTable>(this);
+	CommPing = NewObject<UCommPingTable>(this);
 	Monster = NewObject<UMonsterTable>(this);
 	Player = NewObject<UPlayerTable>(this);
 	/**/
 
 	/** Initialization */
 	ChatMessage->PostInitialize();
+	CommPing->PostInitialize();
 	Monster->PostInitialize();
 	Player->PostInitialize();
 	/**/
@@ -390,6 +394,52 @@ bool URemoteReducers::InvokeSendChatWithArgs(const FReducerEventContext& Context
     return true;
 }
 
+void URemoteReducers::SendCommPing(const FString& Text, const float X, const float Y, const float Z, const bool HasGround)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FSendCommPingArgs ReducerArgs(Text, X, Y, Z, HasGround);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("send_comm_ping"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SendCommPing(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeSendCommPing(const FReducerEventContext& Context, const USendCommPingReducer* Args)
+{
+    if (!OnSendCommPing.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SendCommPing"));
+        }
+        return false;
+    }
+
+    OnSendCommPing.Broadcast(Context, Args->Text, Args->X, Args->Y, Args->Z, Args->HasGround);
+    return true;
+}
+
+bool URemoteReducers::InvokeSendCommPingWithArgs(const FReducerEventContext& Context, const FSendCommPingArgs& Args)
+{
+    if (!OnSendCommPing.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SendCommPing"));
+        }
+        return false;
+    }
+
+    OnSendCommPing.Broadcast(Context, Args.Text, Args.X, Args.Y, Args.Z, Args.HasGround);
+    return true;
+}
+
 void URemoteReducers::UpdatePlayerTransform(const FDbVector3Type& Position, const FDbRotatorType& Rotation, const bool IsAttacking)
 {
     if (!Conn)
@@ -565,6 +615,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
         Reducers->InvokeSendChatWithArgs(Context, Args);
         return;
     }
+    if (ReducerName == TEXT("send_comm_ping"))
+    {
+        FSendCommPingArgs Args = ReducerEvent.Reducer.GetAsSendCommPing();
+        Reducers->InvokeSendCommPingWithArgs(Context, Args);
+        return;
+    }
     if (ReducerName == TEXT("update_player_transform"))
     {
         FUpdatePlayerTransformArgs Args = ReducerEvent.Reducer.GetAsUpdatePlayerTransform();
@@ -674,6 +730,14 @@ USubscriptionBuilder* USubscriptionBuilder::AddBlueprintQuery(const FBlueprintQu
 }
 
 USubscriptionBuilder* USubscriptionBuilder::AddChatMessageQuery(const FChatMessageQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddCommPingQuery(const FCommPingQuery& Query)
 {
 	FBlueprintQuery GenericQuery;
 	GenericQuery.Sql = Query.Sql;

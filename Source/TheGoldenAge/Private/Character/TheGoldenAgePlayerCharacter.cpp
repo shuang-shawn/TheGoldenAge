@@ -9,9 +9,12 @@
 #include "Spacetime/TheGoldenAgeMonsterSync.h"
 #include "Spacetime/TheGoldenAgePlayerSync.h"
 #include "UI/TheGoldenAgeChatWidget.h"
+#include "UI/TheGoldenAgeCommWheelSettings.h"
+#include "UI/TheGoldenAgeCommWheelWidget.h"
 #include "UI/TheGoldenAgeHealthBarWidget.h"
 
 #include "Camera/CameraComponent.h"
+#include "Engine/Engine.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Animation/AnimClassInterface.h"
@@ -196,6 +199,13 @@ ATheGoldenAgePlayerCharacter::ATheGoldenAgePlayerCharacter()
 		ChatAction = ChatActionAsset.Object;
 	}
 
+	static ConstructorHelpers::FObjectFinder<UInputAction> CommWheelActionAsset(
+		TEXT("/Game/_Main/Input/IA_CommWheel.IA_CommWheel"));
+	if (CommWheelActionAsset.Succeeded())
+	{
+		CommWheelAction = CommWheelActionAsset.Object;
+	}
+
 	static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> HeroAttackSequenceAsset(
 		TEXT("/Game/RPGHeroSquad/Animation/TinyHero/Anim_Attack01_TinyHero.Anim_Attack01_TinyHero"));
 	if (HeroAttackSequenceAsset.Succeeded())
@@ -254,6 +264,10 @@ void ATheGoldenAgePlayerCharacter::Tick(float DeltaSeconds)
 		{
 			UpdateMovementFacing(DeltaSeconds);
 		}
+		if (bCommWheelActive)
+		{
+			UpdateCommWheelPresentation();
+		}
 	}
 	else if (!bDead)
 	{
@@ -297,6 +311,21 @@ void ATheGoldenAgePlayerCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 		if (ChatAction)
 		{
 			EnhancedInput->BindAction(ChatAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::Chat);
+		}
+		if (!CommWheelAction)
+		{
+			CommWheelAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_CommWheel.IA_CommWheel"));
+		}
+		if (CommWheelAction)
+		{
+			EnhancedInput->BindAction(CommWheelAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::CommWheelStarted);
+			EnhancedInput->BindAction(CommWheelAction, ETriggerEvent::Completed, this, &ATheGoldenAgePlayerCharacter::CommWheelCompleted);
+			EnhancedInput->BindAction(CommWheelAction, ETriggerEvent::Canceled, this, &ATheGoldenAgePlayerCharacter::CommWheelCompleted);
+			PrintCommWheelLine(FString::Printf(TEXT("bound IA_CommWheel on %s"), *GetName()));
+		}
+		else
+		{
+			PrintCommWheelLine(TEXT("IA_CommWheel asset missing; bind skipped"));
 		}
 	}
 }
@@ -352,9 +381,179 @@ void ATheGoldenAgePlayerCharacter::Chat(const FInputActionValue& /*Value*/)
 	ChatWidget->RequestFocusChat();
 }
 
+void ATheGoldenAgePlayerCharacter::CommWheelStarted(const FInputActionValue& /*Value*/)
+{
+	PrintCommWheelLine(FString::Printf(
+		TEXT("Alt down local=%d dead=%d chat=%d open=%s"),
+		IsLocallyControlled() ? 1 : 0,
+		IsDead() ? 1 : 0,
+		IsLocalChatBlockingInput() ? 1 : 0,
+		*GetName()));
+
+	if (!IsLocallyControlled() || IsDead() || IsLocalChatBlockingInput() || bCommWheelActive)
+	{
+		PrintCommWheelLine(TEXT("Alt down ignored"));
+		return;
+	}
+
+	OpenCommWheel();
+}
+
+void ATheGoldenAgePlayerCharacter::CommWheelCompleted(const FInputActionValue& /*Value*/)
+{
+	if (!IsLocallyControlled() || !bCommWheelActive)
+	{
+		return;
+	}
+
+	bCommWheelActive = false;
+	CloseCommWheelAndResolve();
+}
+
+void ATheGoldenAgePlayerCharacter::OpenCommWheel()
+{
+	ATheGoldenAgePlayerController* GoldenAgePC = Cast<ATheGoldenAgePlayerController>(GetController());
+	if (!GoldenAgePC)
+	{
+		PrintCommWheelLine(FString::Printf(TEXT("open failed: controller is %s"), *GetNameSafe(GetController())));
+		return;
+	}
+
+	float MouseX = 0.f;
+	float MouseY = 0.f;
+	if (!GoldenAgePC->GetMousePosition(MouseX, MouseY))
+	{
+		PrintCommWheelLine(TEXT("open failed: no mouse position"));
+		return;
+	}
+
+	CommWheelAnchorScreen = FVector2D(MouseX, MouseY);
+	bCommWheelHasGround = GoldenAgePC->GetMouseCursorGroundLocationAtScreenPosition(
+		CommWheelAnchorScreen,
+		CommWheelGroundPoint,
+		GetActorLocation().Z);
+
+	if (CommWheelWidget)
+	{
+		CommWheelWidget->RemoveFromParent();
+		CommWheelWidget = nullptr;
+	}
+
+	CommWheelWidget = CreateWidget<UTheGoldenAgeCommWheelWidget>(GoldenAgePC, UTheGoldenAgeCommWheelWidget::StaticClass());
+	if (!CommWheelWidget)
+	{
+		PrintCommWheelLine(TEXT("open failed: CreateWidget returned null"));
+		return;
+	}
+
+	const UTheGoldenAgeCommWheelSettings* CommSettings = UTheGoldenAgeCommWheelSettings::Get();
+	const float WheelSize = CommSettings ? CommSettings->WheelSizePx : 400.f;
+	CommWheelWidget->SetDesiredSizeInViewport(FVector2D(WheelSize, WheelSize));
+	// GetMousePosition is in pixels. Remove DPI scale so the widget center lands on the cursor.
+	CommWheelWidget->SetPositionInViewport(CommWheelAnchorScreen, true);
+	CommWheelWidget->SetAlignmentInViewport(FVector2D(0.5f, 0.5f));
+	CommWheelWidget->AddToViewport(200);
+	bCommWheelActive = true;
+	PrintCommWheelLine(FString::Printf(TEXT("wheel open at %.0f %.0f ground=%d"), MouseX, MouseY, bCommWheelHasGround ? 1 : 0));
+	UpdateCommWheelPresentation();
+}
+
+void ATheGoldenAgePlayerCharacter::UpdateCommWheelPresentation()
+{
+	if (!bCommWheelActive || !CommWheelWidget)
+	{
+		return;
+	}
+
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC)
+	{
+		return;
+	}
+
+	float MouseX = 0.f;
+	float MouseY = 0.f;
+	if (!PC->GetMousePosition(MouseX, MouseY))
+	{
+		return;
+	}
+
+	const FVector2D DeltaFromAnchor = FVector2D(MouseX, MouseY) - CommWheelAnchorScreen;
+	const ETheGoldenAgeCommWheelSlice Slice = UTheGoldenAgeCommWheelWidget::ResolveSliceFromScreenDelta(DeltaFromAnchor);
+	CommWheelWidget->SetHighlightedSlice(Slice);
+}
+
+void ATheGoldenAgePlayerCharacter::CloseCommWheelAndResolve()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	FVector2D ReleaseScreen = CommWheelAnchorScreen;
+	if (PC)
+	{
+		float MouseX = 0.f;
+		float MouseY = 0.f;
+		if (PC->GetMousePosition(MouseX, MouseY))
+		{
+			ReleaseScreen = FVector2D(MouseX, MouseY);
+		}
+	}
+
+	const FVector2D DeltaFromAnchor = ReleaseScreen - CommWheelAnchorScreen;
+	const ETheGoldenAgeCommWheelSlice Slice = UTheGoldenAgeCommWheelWidget::ResolveSliceFromScreenDelta(DeltaFromAnchor);
+	const FString SelectionText = UTheGoldenAgeCommWheelWidget::GetCommTextForSlice(Slice);
+
+	if (CommWheelWidget)
+	{
+		CommWheelWidget->RemoveFromParent();
+		CommWheelWidget = nullptr;
+	}
+
+	bCommWheelActive = false;
+	ApplyLocalCommWheelSelection(SelectionText);
+}
+
+void ATheGoldenAgePlayerCharacter::ApplyLocalCommWheelSelection(const FString& SelectionText)
+{
+	if (SelectionText.IsEmpty())
+	{
+		return;
+	}
+
+	const bool bIsCancel = SelectionText.Equals(UTheGoldenAgeCommWheelWidget::GetCancelText(), ESearchCase::IgnoreCase);
+	if (bIsCancel)
+	{
+		PrintCommWheelLine(SelectionText);
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	UTheGoldenAgePlayerSync* Sync = World ? World->GetSubsystem<UTheGoldenAgePlayerSync>() : nullptr;
+	if (Sync && Sync->IsLoggedIn())
+	{
+		Sync->SendCommPing(SelectionText, CommWheelGroundPoint, bCommWheelHasGround);
+		return;
+	}
+
+	PrintCommWheelLine(FString::Printf(
+		TEXT("%s ground %f %f %f"),
+		*SelectionText,
+		CommWheelGroundPoint.X,
+		CommWheelGroundPoint.Y,
+		CommWheelGroundPoint.Z));
+	UE_LOG(LogTemp, Warning, TEXT("[Comm] Not logged in; selection was not broadcast."));
+}
+
+void ATheGoldenAgePlayerCharacter::PrintCommWheelLine(const FString& Line) const
+{
+	UE_LOG(LogTemp, Log, TEXT("[Comm] %s"), *Line);
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 4.f, FColor::Cyan, FString::Printf(TEXT("[Comm] %s"), *Line));
+	}
+}
+
 void ATheGoldenAgePlayerCharacter::Move(const FInputActionValue& Value)
 {
-	if (IsDead() || IsLocalChatBlockingInput())
+	if (IsDead() || IsLocalChatBlockingInput() || bCommWheelActive)
 	{
 		return;
 	}
@@ -427,7 +626,7 @@ void ATheGoldenAgePlayerCharacter::OnCameraRotateStarted()
 
 void ATheGoldenAgePlayerCharacter::Attack(const FInputActionValue& /*Value*/)
 {
-	if (IsLocalChatBlockingInput())
+	if (IsLocalChatBlockingInput() || bCommWheelActive)
 	{
 		return;
 	}

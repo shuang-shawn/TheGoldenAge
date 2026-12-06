@@ -27,6 +27,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Targeting")
 	bool GetMouseCursorGroundLocationForPawn(FVector& OutGroundLocation) const;
 
+	/** Projects a screen-space position onto the horizontal plane at PlaneZ. */
+	UFUNCTION(BlueprintCallable, Category = "Targeting")
+	bool GetMouseCursorGroundLocationAtScreenPosition(
+		const FVector2D& ScreenPosition,
+		FVector& OutGroundLocation,
+		float PlaneZ) const;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void OnPossess(APawn* InPawn) override;
