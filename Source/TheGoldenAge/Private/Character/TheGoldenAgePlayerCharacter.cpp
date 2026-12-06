@@ -20,6 +20,7 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimNode_SequencePlayer.h"
 #include "Animation/AnimSequenceBase.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "Engine/OverlapResult.h"
 #include "InputAction.h"
@@ -211,6 +212,34 @@ ATheGoldenAgePlayerCharacter::ATheGoldenAgePlayerCharacter()
 	{
 		HeroAttackSequence = HeroAttackSequenceAsset.Object;
 	}
+
+	static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> HeroDieSequenceAsset(
+		TEXT("/Game/RPGHeroSquad/Animation/TinyHero/Anim_Die01_TinyHero.Anim_Die01_TinyHero"));
+	if (HeroDieSequenceAsset.Succeeded())
+	{
+		HeroOfflineDieSequence = HeroDieSequenceAsset.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> HeroGetUpSequenceAsset(
+		TEXT("/Game/RPGHeroSquad/Animation/TinyHero/Anim_GetUp_TinyHero.Anim_GetUp_TinyHero"));
+	if (HeroGetUpSequenceAsset.Succeeded())
+	{
+		HeroOfflineRecoverSequence = HeroGetUpSequenceAsset.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> ExplorerDieSequenceAsset(
+		TEXT("/Game/RPGHeroSquad/Animation/AnimalHero/Anim_DieA_AnimalHero.Anim_DieA_AnimalHero"));
+	if (ExplorerDieSequenceAsset.Succeeded())
+	{
+		ExplorerOfflineDieSequence = ExplorerDieSequenceAsset.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> ExplorerRecoverSequenceAsset(
+		TEXT("/Game/RPGHeroSquad/Animation/AnimalHero/Anim_DieRecover_AnimalHero.Anim_DieRecover_AnimalHero"));
+	if (ExplorerRecoverSequenceAsset.Succeeded())
+	{
+		ExplorerOfflineRecoverSequence = ExplorerRecoverSequenceAsset.Object;
+	}
 }
 
 void ATheGoldenAgePlayerCharacter::BeginPlay()
@@ -234,6 +263,11 @@ void ATheGoldenAgePlayerCharacter::BeginPlay()
 	}
 	BindHealthBar();
 
+	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	{
+		CachedAnimClass = MeshComp->GetAnimClass();
+	}
+
 	if (IsLocallyControlled())
 	{
 		ATheGoldenAgeMonster::ApplyLocalViewerVisibility(GetWorld(), this);
@@ -254,12 +288,15 @@ void ATheGoldenAgePlayerCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	UpdatePresencePlayback(DeltaSeconds);
+
 	const bool bDead = IsDead();
+	const bool bPresenceBlocksMovement = IsPresenceBlockingMovement();
 	if (IsLocallyControlled())
 	{
 		ATheGoldenAgeMonster::ApplyLocalViewerVisibility(GetWorld(), this);
 		UpdateTopDownCameraOrientation(DeltaSeconds);
-		if (!bDead && !bIsAttacking)
+		if (!bDead && !bIsAttacking && !bPresenceBlocksMovement)
 		{
 			UpdateMovementFacing(DeltaSeconds);
 		}
@@ -268,14 +305,18 @@ void ATheGoldenAgePlayerCharacter::Tick(float DeltaSeconds)
 			UpdateCommWheelPresentation();
 		}
 	}
-	else if (!bDead)
+	else if (!bDead && !bPresenceBlocksMovement)
 	{
 		// Other players are moved by transform snaps, so CharacterMovement velocity stays zero.
 		UpdateRemotePresentationVelocity(DeltaSeconds);
 	}
 
-	UpdateBattleLocomotionAnimation();
-	UpdateHeroAttackAnimation(DeltaSeconds);
+	// Single-node die and get-up replace the Anim Blueprint until the clip finishes.
+	if (!ActivePresenceSequence)
+	{
+		UpdateBattleLocomotionAnimation();
+		UpdateHeroAttackAnimation(DeltaSeconds);
+	}
 }
 
 void ATheGoldenAgePlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -515,7 +556,7 @@ void ATheGoldenAgePlayerCharacter::ApplyLocalCommWheelSelection(const FString& S
 
 void ATheGoldenAgePlayerCharacter::Move(const FInputActionValue& Value)
 {
-	if (IsDead() || IsLocalChatBlockingInput() || bCommWheelActive)
+	if (IsDead() || IsPresenceBlockingMovement() || IsLocalChatBlockingInput() || bCommWheelActive)
 	{
 		return;
 	}
@@ -593,7 +634,7 @@ void ATheGoldenAgePlayerCharacter::Attack(const FInputActionValue& /*Value*/)
 		return;
 	}
 
-	if (!IsLocallyControlled() || IsDead() || bIsAttacking)
+	if (!IsLocallyControlled() || IsDead() || IsPresenceBlockingMovement() || bIsAttacking)
 	{
 		return;
 	}
@@ -657,7 +698,7 @@ void ATheGoldenAgePlayerCharacter::NotifyLocalTransformPublish()
 
 void ATheGoldenAgePlayerCharacter::ApplyServerAttackState(bool bServerIsAttacking)
 {
-	if (IsLocallyControlled() || !ActorHasTag(HeroActorTag) || IsDead())
+	if (IsLocallyControlled() || !ActorHasTag(HeroActorTag) || IsDead() || IsPresenceBlockingMovement())
 	{
 		return;
 	}
@@ -796,6 +837,258 @@ ETheGoldenAgeBattleMoveDirection ATheGoldenAgePlayerCharacter::SelectBattleMoveD
 	}
 
 	return FlatLocal.Y >= 0.f ? ETheGoldenAgeBattleMoveDirection::Forward : ETheGoldenAgeBattleMoveDirection::Backward;
+}
+
+void ATheGoldenAgePlayerCharacter::ApplyServerPresence(bool bOnline, bool bPlayTransition)
+{
+	if (bPresenceInitialized && bPresenceOnline == bOnline)
+	{
+		// A respawn while the player is still offline would otherwise stand them up.
+		if (!bOnline && !IsOfflineDeathPoseHeld())
+		{
+			BeginOfflineDeath(false);
+		}
+		return;
+	}
+
+	const bool bHadPrevious = bPresenceInitialized;
+	bPresenceInitialized = true;
+	bPresenceOnline = bOnline;
+
+	if (bOnline)
+	{
+		// Combat death keeps the Anim Blueprint die pose. Respawn stands the pawn up.
+		if (bPlayTransition && !IsDead())
+		{
+			BeginOfflineRecover();
+			return;
+		}
+
+		RestoreLocomotionAnim();
+		PresencePose = ETheGoldenAgePresencePose::Standing;
+		if (!IsDead())
+		{
+			ResumePresenceMovementIfLocal();
+		}
+		return;
+	}
+
+	if (IsDead())
+	{
+		RestoreLocomotionAnim();
+		PresencePose = ETheGoldenAgePresencePose::HoldingDeath;
+		ClearAttackPresentation();
+		StopPresenceMovement();
+		return;
+	}
+
+	BeginOfflineDeath(bPlayTransition && bHadPrevious);
+}
+
+void ATheGoldenAgePlayerCharacter::EnforcePresenceMovementLock()
+{
+	if (IsPresenceBlockingMovement())
+	{
+		StopPresenceMovement();
+	}
+}
+
+bool ATheGoldenAgePlayerCharacter::IsPresenceBlockingMovement() const
+{
+	return PresencePose == ETheGoldenAgePresencePose::PlayingDeath
+		|| PresencePose == ETheGoldenAgePresencePose::HoldingDeath
+		|| PresencePose == ETheGoldenAgePresencePose::PlayingRecover;
+}
+
+bool ATheGoldenAgePlayerCharacter::IsOfflineDeathPoseHeld() const
+{
+	if (PresencePose == ETheGoldenAgePresencePose::PlayingDeath)
+	{
+		return true;
+	}
+
+	if (PresencePose != ETheGoldenAgePresencePose::HoldingDeath)
+	{
+		return false;
+	}
+
+	return ActivePresenceSequence != nullptr || IsDead();
+}
+
+UAnimSequenceBase* ATheGoldenAgePlayerCharacter::GetOfflineDieSequence() const
+{
+	return ActorHasTag(ExplorerActorTag) ? ExplorerOfflineDieSequence : HeroOfflineDieSequence;
+}
+
+UAnimSequenceBase* ATheGoldenAgePlayerCharacter::GetOfflineRecoverSequence() const
+{
+	return ActorHasTag(ExplorerActorTag) ? ExplorerOfflineRecoverSequence : HeroOfflineRecoverSequence;
+}
+
+void ATheGoldenAgePlayerCharacter::BeginOfflineDeath(bool bPlayFromStart)
+{
+	ClearAttackPresentation();
+	StopPresenceMovement();
+
+	UAnimSequenceBase* DieSequence = GetOfflineDieSequence();
+	if (!DieSequence)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("No offline die animation for %s"), *GetName());
+		PresencePose = ETheGoldenAgePresencePose::HoldingDeath;
+		ActivePresenceSequence = nullptr;
+		return;
+	}
+
+	PlayPresenceSingleNode(DieSequence, !bPlayFromStart);
+	PresencePose = bPlayFromStart ? ETheGoldenAgePresencePose::PlayingDeath : ETheGoldenAgePresencePose::HoldingDeath;
+	PresenceElapsed = 0.f;
+}
+
+void ATheGoldenAgePlayerCharacter::BeginOfflineRecover()
+{
+	ClearAttackPresentation();
+	StopPresenceMovement();
+
+	UAnimSequenceBase* RecoverSequence = GetOfflineRecoverSequence();
+	if (!RecoverSequence)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("No offline recover animation for %s"), *GetName());
+		RestoreLocomotionAnim();
+		PresencePose = ETheGoldenAgePresencePose::Standing;
+		ResumePresenceMovementIfLocal();
+		return;
+	}
+
+	PlayPresenceSingleNode(RecoverSequence, false);
+	PresencePose = ETheGoldenAgePresencePose::PlayingRecover;
+	PresenceElapsed = 0.f;
+}
+
+void ATheGoldenAgePlayerCharacter::PlayPresenceSingleNode(UAnimSequenceBase* Sequence, bool bHoldLastFrame)
+{
+	USkeletalMeshComponent* MeshComp = GetMesh();
+	if (!MeshComp || !Sequence)
+	{
+		return;
+	}
+
+	if (!CachedAnimClass)
+	{
+		CachedAnimClass = MeshComp->GetAnimClass();
+	}
+
+	MeshComp->bPauseAnims = false;
+	MeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	MeshComp->PlayAnimation(Sequence, false);
+	MeshComp->SetPlayRate(bHoldLastFrame ? 0.f : 1.f);
+	ActivePresenceSequence = Sequence;
+
+	if (bHoldLastFrame)
+	{
+		const float EndTime = FMath::Max(0.f, Sequence->GetPlayLength() - 0.001f);
+		MeshComp->SetPosition(EndTime, false);
+	}
+}
+
+void ATheGoldenAgePlayerCharacter::RestoreLocomotionAnim()
+{
+	USkeletalMeshComponent* MeshComp = GetMesh();
+	ActivePresenceSequence = nullptr;
+	PresenceElapsed = 0.f;
+	if (!MeshComp)
+	{
+		return;
+	}
+
+	MeshComp->bPauseAnims = false;
+	MeshComp->SetPlayRate(1.f);
+	if (CachedAnimClass && MeshComp->GetAnimClass() != CachedAnimClass)
+	{
+		MeshComp->SetAnimInstanceClass(CachedAnimClass);
+	}
+	else if (MeshComp->GetAnimationMode() != EAnimationMode::AnimationBlueprint)
+	{
+		MeshComp->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+	}
+}
+
+void ATheGoldenAgePlayerCharacter::StopPresenceMovement()
+{
+	LastMovementInputDirection = FVector::ZeroVector;
+	RemotePresentationVelocity = FVector::ZeroVector;
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->StopMovementImmediately();
+		Movement->DisableMovement();
+	}
+}
+
+void ATheGoldenAgePlayerCharacter::ResumePresenceMovementIfLocal()
+{
+	if (!IsLocallyControlled() || IsDead() || IsPresenceBlockingMovement())
+	{
+		return;
+	}
+
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->SetMovementMode(MOVE_Walking);
+	}
+}
+
+void ATheGoldenAgePlayerCharacter::ClearAttackPresentation()
+{
+	bIsAttacking = false;
+	bHasAttackSample = false;
+	bHeroAttackHitApplied = false;
+	AttackElapsedSeconds = 0.f;
+}
+
+void ATheGoldenAgePlayerCharacter::UpdatePresencePlayback(float DeltaSeconds)
+{
+	if (PresencePose == ETheGoldenAgePresencePose::HoldingDeath && ActivePresenceSequence)
+	{
+		if (USkeletalMeshComponent* MeshComp = GetMesh())
+		{
+			const float EndTime = FMath::Max(0.f, ActivePresenceSequence->GetPlayLength() - 0.001f);
+			MeshComp->SetPosition(EndTime, false);
+			MeshComp->SetPlayRate(0.f);
+		}
+		return;
+	}
+
+	if (PresencePose != ETheGoldenAgePresencePose::PlayingDeath && PresencePose != ETheGoldenAgePresencePose::PlayingRecover)
+	{
+		return;
+	}
+
+	if (!ActivePresenceSequence)
+	{
+		return;
+	}
+
+	PresenceElapsed += DeltaSeconds;
+	const float PlayLength = ActivePresenceSequence->GetPlayLength();
+	if (PlayLength > KINDA_SMALL_NUMBER && PresenceElapsed < PlayLength - 0.02f)
+	{
+		return;
+	}
+
+	if (PresencePose == ETheGoldenAgePresencePose::PlayingDeath)
+	{
+		if (USkeletalMeshComponent* MeshComp = GetMesh())
+		{
+			const float EndTime = FMath::Max(0.f, PlayLength - 0.001f);
+			MeshComp->SetPosition(EndTime, false);
+			MeshComp->SetPlayRate(0.f);
+		}
+		PresencePose = ETheGoldenAgePresencePose::HoldingDeath;
+		return;
+	}
+
+	RestoreLocomotionAnim();
+	PresencePose = ETheGoldenAgePresencePose::Standing;
+	ResumePresenceMovementIfLocal();
 }
 
 void ATheGoldenAgePlayerCharacter::UpdateBattleLocomotionAnimation()
@@ -1099,10 +1392,13 @@ void ATheGoldenAgePlayerCharacter::BindHealthBar()
 
 void ATheGoldenAgePlayerCharacter::HandleDied()
 {
-	bIsAttacking = false;
-	bHasAttackSample = false;
-	bHeroAttackHitApplied = false;
-	AttackElapsedSeconds = 0.f;
+	const bool bRecovering = PresencePose == ETheGoldenAgePresencePose::PlayingRecover;
+	ClearAttackPresentation();
+	if (bRecovering)
+	{
+		RestoreLocomotionAnim();
+		PresencePose = bPresenceOnline ? ETheGoldenAgePresencePose::Standing : ETheGoldenAgePresencePose::HoldingDeath;
+	}
 	LastMovementInputDirection = FVector::ZeroVector;
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
@@ -1120,7 +1416,7 @@ void ATheGoldenAgePlayerCharacter::HandleRespawned()
 	RemotePresentationSampleAge = 0.f;
 	RemoteStillTime = 0.f;
 
-	if (!IsLocallyControlled())
+	if (!IsLocallyControlled() || IsPresenceBlockingMovement())
 	{
 		return;
 	}

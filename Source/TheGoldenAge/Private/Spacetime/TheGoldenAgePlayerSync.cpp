@@ -703,7 +703,7 @@ void UTheGoldenAgePlayerSync::SyncAllPlayersFromCache()
 	const TArray<FPlayerType> Rows = Conn->Db->Player->Iter();
 	for (const FPlayerType& Row : Rows)
 	{
-		ApplyPlayerRow(Row);
+		ApplyPlayerRow(Row, false);
 	}
 }
 
@@ -846,7 +846,7 @@ void UTheGoldenAgePlayerSync::HandleLoginReducer(
 	if (Conn && Conn->Db && Conn->Db->Player)
 	{
 		PlayerRow = Conn->Db->Player->Name->Find(Name);
-		ApplyPlayerRow(PlayerRow);
+		ApplyPlayerRow(PlayerRow, true);
 	}
 
 	if (APawn* LocalPawn = GetLocalPawn())
@@ -912,14 +912,14 @@ void UTheGoldenAgePlayerSync::HandleReducerError(const FReducerEventContext& Con
 void UTheGoldenAgePlayerSync::HandlePlayerInsert(const FEventContext& Context, const FPlayerType& NewRow)
 {
 	(void)Context;
-	ApplyPlayerRow(NewRow);
+	ApplyPlayerRow(NewRow, bSubscriptionApplied);
 }
 
 void UTheGoldenAgePlayerSync::HandlePlayerUpdate(const FEventContext& Context, const FPlayerType& OldRow, const FPlayerType& NewRow)
 {
 	(void)Context;
-	(void)OldRow;
-	ApplyPlayerRow(NewRow);
+	const bool bOnlineChanged = OldRow.Online != NewRow.Online;
+	ApplyPlayerRow(NewRow, bSubscriptionApplied && bOnlineChanged);
 }
 
 void UTheGoldenAgePlayerSync::HandleChatMessageInsert(const FEventContext& Context, const FChatMessageType& NewRow)
@@ -1291,10 +1291,14 @@ void UTheGoldenAgePlayerSync::PossessLocalPlayerPawn()
 
 	Controller->Possess(Pawn);
 	ConfigurePawnPresence(Pawn, true);
+	if (ATheGoldenAgePlayerCharacter* PlayerCharacter = Cast<ATheGoldenAgePlayerCharacter>(Pawn))
+	{
+		PlayerCharacter->EnforcePresenceMovementLock();
+	}
 	bLocalPossessionReady = true;
 }
 
-void UTheGoldenAgePlayerSync::ApplyPlayerRow(const FPlayerType& Row)
+void UTheGoldenAgePlayerSync::ApplyPlayerRow(const FPlayerType& Row, bool bPlayPresenceTransition)
 {
 	if (Row.Name.IsEmpty() || Row.Identity == FSpacetimeDBIdentity())
 	{
@@ -1320,6 +1324,7 @@ void UTheGoldenAgePlayerSync::ApplyPlayerRow(const FPlayerType& Row)
 	{
 		PlayerCharacter->SetSpacetimePlayerName(Row.Name);
 		PlayerCharacter->ApplyServerHealth(Row.Health);
+		PlayerCharacter->ApplyServerPresence(Row.Online, bPlayPresenceTransition);
 		if (!IsLocalPlayerRow(Row) || !bLocalPossessionReady || GetLocalPawn() != Pawn)
 		{
 			PlayerCharacter->ApplyServerAttackState(Row.IsAttacking);

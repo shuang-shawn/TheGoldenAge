@@ -59,7 +59,7 @@ private:
 	void Connect();
 	void Disconnect();
 	void SendLocalTransform();
-	void ApplyPlayerRow(const FPlayerType& Row);
+	void ApplyPlayerRow(const FPlayerType& Row, bool bPlayPresenceTransition);
 	void SyncAllPlayersFromCache();
 	void InitSpawnAnchorFromLevel();
 	APawn* EnsurePlayerPawn(const FPlayerType& Row);

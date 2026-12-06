@@ -292,6 +292,7 @@ void BindConnection(ReducerContext& ctx, const ConnectionId& Connection, const s
             if (auto OtherPlayer = ctx.db[player_name].find(ExistingByConnection->name))
             {
                 OtherPlayer->online = false;
+                OtherPlayer->is_attacking = false;
                 OtherPlayer->updated_at = ctx.timestamp;
                 ctx.db[player_name].update(*OtherPlayer);
             }
@@ -318,6 +319,7 @@ void SetPlayerOfflineByConnection(ReducerContext& ctx)
         if (auto PlayerRow = ctx.db[player_name].find(Session->name))
         {
             PlayerRow->online = false;
+            PlayerRow->is_attacking = false;
             PlayerRow->updated_at = ctx.timestamp;
             ctx.db[player_name].update(*PlayerRow);
         }

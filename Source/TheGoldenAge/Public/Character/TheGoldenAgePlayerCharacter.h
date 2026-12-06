@@ -7,6 +7,7 @@
 #include "GameFramework/Character.h"
 #include "TheGoldenAgePlayerCharacter.generated.h"
 
+class UAnimInstance;
 class UAnimSequenceBase;
 class UCameraComponent;
 class UInputAction;
@@ -24,11 +25,23 @@ enum class ETheGoldenAgeBattleMoveDirection : uint8
 	Right UMETA(DisplayName = "Right")
 };
 
+/** Offline die / login get-up. Not a Blueprint type. Combat death still uses the Anim Blueprint. */
+enum class ETheGoldenAgePresencePose : uint8
+{
+	Unset,
+	Standing,
+	PlayingDeath,
+	HoldingDeath,
+	PlayingRecover
+};
+
 /**
  * Top-down player character: camera-relative WASD movement, movement-facing, battle in-place locomotion.
- * Clip choice lives in ABP_Hero and ABP_Explorer. This class reports the move direction, play rate, and bIsDead.
+ * Clip choice for locomotion and combat death lives in ABP_Hero and ABP_Explorer. This class reports the move direction, play rate, and bIsDead.
  * Health comes from the player row. At zero the character stops and the Anim Blueprint plays its die clip once.
  * One second later the server restores full health at the default spawn, and this pawn walks again.
+ * player.online drives a separate presence pose. Offline holds the last frame of the die clip. A live login plays
+ * GetUp or DieRecover once, and a live disconnect plays Die01 or DieA once, on every subscribed client.
  */
 UCLASS()
 class THEGOLDENAGE_API ATheGoldenAgePlayerCharacter : public ACharacter
@@ -82,6 +95,18 @@ public:
 
 	/** Remote pawns: begin Attack 01 when the player row reports is_attacking. */
 	void ApplyServerAttackState(bool bServerIsAttacking);
+
+	/**
+	 * Applies player.online. bPlayTransition is true only for a live login or disconnect.
+	 * A subscription snapshot snaps: offline holds the die pose, online uses locomotion.
+	 */
+	void ApplyServerPresence(bool bOnline, bool bPlayTransition);
+
+	bool HasAppliedPresence() const { return bPresenceInitialized; }
+	bool IsPresenceOnline() const { return bPresenceOnline; }
+
+	/** Stops walking again if possess turned movement back on during die or get-up. */
+	void EnforcePresenceMovementLock();
 
 	/** Walking again after a server respawn. Call after the pawn is already at the spawn point. */
 	void HandleRespawned();
@@ -172,6 +197,22 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Animation")
 	TObjectPtr<UAnimSequenceBase> HeroAttackSequence;
 
+	/** Played once when a Hero disconnects. The last frame stays while that player is offline. */
+	UPROPERTY(EditDefaultsOnly, Category = "Animation")
+	TObjectPtr<UAnimSequenceBase> HeroOfflineDieSequence;
+
+	/** Played once when a Hero logs in. */
+	UPROPERTY(EditDefaultsOnly, Category = "Animation")
+	TObjectPtr<UAnimSequenceBase> HeroOfflineRecoverSequence;
+
+	/** Played once when an Explorer disconnects. The last frame stays while that player is offline. */
+	UPROPERTY(EditDefaultsOnly, Category = "Animation")
+	TObjectPtr<UAnimSequenceBase> ExplorerOfflineDieSequence;
+
+	/** Played once when an Explorer logs in. */
+	UPROPERTY(EditDefaultsOnly, Category = "Animation")
+	TObjectPtr<UAnimSequenceBase> ExplorerOfflineRecoverSequence;
+
 	/** Health removed from each overlapped server monster during one Hero attack. Tune on BP_Hero. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Combat", meta = (ClampMin = "0.0"))
 	float HeroAttackDamage = 50.f;
@@ -203,6 +244,18 @@ protected:
 	void UpdateMovementFacing(float DeltaSeconds);
 	void UpdateRemotePresentationVelocity(float DeltaSeconds);
 	void UpdateBattleLocomotionAnimation();
+	void UpdatePresencePlayback(float DeltaSeconds);
+	void BeginOfflineDeath(bool bPlayFromStart);
+	void BeginOfflineRecover();
+	void PlayPresenceSingleNode(UAnimSequenceBase* Sequence, bool bHoldLastFrame);
+	void RestoreLocomotionAnim();
+	void StopPresenceMovement();
+	void ResumePresenceMovementIfLocal();
+	void ClearAttackPresentation();
+	bool IsPresenceBlockingMovement() const;
+	bool IsOfflineDeathPoseHeld() const;
+	UAnimSequenceBase* GetOfflineDieSequence() const;
+	UAnimSequenceBase* GetOfflineRecoverSequence() const;
 	void BeginHeroAttackPresentation();
 	void NotifyLocalTransformPublish();
 	void UpdateHeroAttackAnimation(float DeltaSeconds);
@@ -253,4 +306,14 @@ protected:
 	bool bHeroAttackHitApplied = false;
 
 	FString SpacetimePlayerName;
+
+	/** Anim Blueprint class to restore after a single-node die or get-up. */
+	TSubclassOf<UAnimInstance> CachedAnimClass;
+
+	TObjectPtr<UAnimSequenceBase> ActivePresenceSequence;
+	float PresenceElapsed = 0.f;
+	bool bPresenceInitialized = false;
+	bool bPresenceOnline = false;
+
+	ETheGoldenAgePresencePose PresencePose = ETheGoldenAgePresencePose::Unset;
 };
