@@ -122,6 +122,52 @@ bool URemoteReducers::InvokeCancelLootChestWithArgs(const FReducerEventContext& 
     return true;
 }
 
+void URemoteReducers::ClearLootChests()
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FClearLootChestsArgs ReducerArgs;
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("clear_loot_chests"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::ClearLootChests(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeClearLootChests(const FReducerEventContext& Context, const UClearLootChestsReducer* Args)
+{
+    if (!OnClearLootChests.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for ClearLootChests"));
+        }
+        return false;
+    }
+
+    OnClearLootChests.Broadcast(Context);
+    return true;
+}
+
+bool URemoteReducers::InvokeClearLootChestsWithArgs(const FReducerEventContext& Context, const FClearLootChestsArgs& Args)
+{
+    if (!OnClearLootChests.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for ClearLootChests"));
+        }
+        return false;
+    }
+
+    OnClearLootChests.Broadcast(Context);
+    return true;
+}
+
 void URemoteReducers::CompleteLootChest(const uint64 ChestId)
 {
     if (!Conn)
@@ -628,6 +674,52 @@ bool URemoteReducers::InvokeSendCommPingWithArgs(const FReducerEventContext& Con
     return true;
 }
 
+void URemoteReducers::SetLootChestRarity(const uint64 ChestId, const uint8 Rarity)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FSetLootChestRarityArgs ReducerArgs(ChestId, Rarity);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("set_loot_chest_rarity"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SetLootChestRarity(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeSetLootChestRarity(const FReducerEventContext& Context, const USetLootChestRarityReducer* Args)
+{
+    if (!OnSetLootChestRarity.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SetLootChestRarity"));
+        }
+        return false;
+    }
+
+    OnSetLootChestRarity.Broadcast(Context, Args->ChestId, Args->Rarity);
+    return true;
+}
+
+bool URemoteReducers::InvokeSetLootChestRarityWithArgs(const FReducerEventContext& Context, const FSetLootChestRarityArgs& Args)
+{
+    if (!OnSetLootChestRarity.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SetLootChestRarity"));
+        }
+        return false;
+    }
+
+    OnSetLootChestRarity.Broadcast(Context, Args.ChestId, Args.Rarity);
+    return true;
+}
+
 void URemoteReducers::SetPlayerTyping(const bool IsTyping)
 {
     if (!Conn)
@@ -671,6 +763,52 @@ bool URemoteReducers::InvokeSetPlayerTypingWithArgs(const FReducerEventContext& 
     }
 
     OnSetPlayerTyping.Broadcast(Context, Args.IsTyping);
+    return true;
+}
+
+void URemoteReducers::SpawnLootChest(const uint8 Rarity)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FSpawnLootChestArgs ReducerArgs(Rarity);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("spawn_loot_chest"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SpawnLootChest(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeSpawnLootChest(const FReducerEventContext& Context, const USpawnLootChestReducer* Args)
+{
+    if (!OnSpawnLootChest.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SpawnLootChest"));
+        }
+        return false;
+    }
+
+    OnSpawnLootChest.Broadcast(Context, Args->Rarity);
+    return true;
+}
+
+bool URemoteReducers::InvokeSpawnLootChestWithArgs(const FReducerEventContext& Context, const FSpawnLootChestArgs& Args)
+{
+    if (!OnSpawnLootChest.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SpawnLootChest"));
+        }
+        return false;
+    }
+
+    OnSpawnLootChest.Broadcast(Context, Args.Rarity);
     return true;
 }
 
@@ -859,6 +997,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
         Reducers->InvokeCancelLootChestWithArgs(Context, Args);
         return;
     }
+    if (ReducerName == TEXT("clear_loot_chests"))
+    {
+        FClearLootChestsArgs Args = ReducerEvent.Reducer.GetAsClearLootChests();
+        Reducers->InvokeClearLootChestsWithArgs(Context, Args);
+        return;
+    }
     if (ReducerName == TEXT("complete_loot_chest"))
     {
         FCompleteLootChestArgs Args = ReducerEvent.Reducer.GetAsCompleteLootChest();
@@ -925,10 +1069,22 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
         Reducers->InvokeSendCommPingWithArgs(Context, Args);
         return;
     }
+    if (ReducerName == TEXT("set_loot_chest_rarity"))
+    {
+        FSetLootChestRarityArgs Args = ReducerEvent.Reducer.GetAsSetLootChestRarity();
+        Reducers->InvokeSetLootChestRarityWithArgs(Context, Args);
+        return;
+    }
     if (ReducerName == TEXT("set_player_typing"))
     {
         FSetPlayerTypingArgs Args = ReducerEvent.Reducer.GetAsSetPlayerTyping();
         Reducers->InvokeSetPlayerTypingWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("spawn_loot_chest"))
+    {
+        FSpawnLootChestArgs Args = ReducerEvent.Reducer.GetAsSpawnLootChest();
+        Reducers->InvokeSpawnLootChestWithArgs(Context, Args);
         return;
     }
     if (ReducerName == TEXT("start_loot_chest"))

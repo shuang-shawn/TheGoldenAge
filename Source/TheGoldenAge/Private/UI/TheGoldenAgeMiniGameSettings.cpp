@@ -13,6 +13,22 @@ const TCHAR* UTheGoldenAgeMiniGameSettings::AssetPath =
 
 UTheGoldenAgeMiniGameSettings::UTheGoldenAgeMiniGameSettings()
 {
+	CommonConfig.SequenceLength = 5;
+	CommonConfig.DurationSeconds = 3.f;
+	CommonConfig.OutlineColor = FLinearColor(0.15f, 0.95f, 0.25f, 1.f);
+
+	RareConfig.SequenceLength = 10;
+	RareConfig.DurationSeconds = 4.f;
+	RareConfig.OutlineColor = FLinearColor(0.2f, 0.55f, 1.f, 1.f);
+
+	LegendaryConfig.SequenceLength = 20;
+	LegendaryConfig.DurationSeconds = 5.f;
+	LegendaryConfig.OutlineColor = FLinearColor(1.f, 0.55f, 0.1f, 1.f);
+
+	CustomConfig.SequenceLength = 15;
+	CustomConfig.DurationSeconds = 10.f;
+	CustomConfig.OutlineColor = FLinearColor::White;
+
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> ChestMeshAsset(
 		TEXT("/Game/_Main/Assets/Chest/Lava_Chest_NoKey.Lava_Chest_NoKey"));
 	if (ChestMeshAsset.Succeeded())
@@ -67,4 +83,26 @@ const UTheGoldenAgeMiniGameSettings* UTheGoldenAgeMiniGameSettings::Get()
 {
 	const UTheGoldenAgeMiniGameSettings* Asset = LoadObject<UTheGoldenAgeMiniGameSettings>(nullptr, AssetPath);
 	return Asset ? Asset : GetDefault<UTheGoldenAgeMiniGameSettings>();
+}
+
+const FTheGoldenAgeChestRarityConfig& UTheGoldenAgeMiniGameSettings::GetConfig(ETheGoldenAgeChestRarity Rarity) const
+{
+	switch (Rarity)
+	{
+	case ETheGoldenAgeChestRarity::Rare:
+		return RareConfig;
+	case ETheGoldenAgeChestRarity::Legendary:
+		return LegendaryConfig;
+	case ETheGoldenAgeChestRarity::Custom:
+		return CustomConfig;
+	case ETheGoldenAgeChestRarity::Common:
+	default:
+		return CommonConfig;
+	}
+}
+
+const FTheGoldenAgeChestRarityConfig& UTheGoldenAgeMiniGameSettings::GetConfig(uint8 RarityByte) const
+{
+	const uint8 Clamped = static_cast<uint8>(FMath::Clamp(static_cast<int32>(RarityByte), 0, 3));
+	return GetConfig(static_cast<ETheGoldenAgeChestRarity>(Clamped));
 }

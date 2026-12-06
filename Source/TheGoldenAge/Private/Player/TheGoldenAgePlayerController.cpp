@@ -13,6 +13,27 @@
 #include "InputMappingContext.h"
 #include "UObject/ConstructorHelpers.h"
 
+namespace
+{
+void MapActionToKeyIfMissing(UInputMappingContext* Context, UInputAction* Action, const FKey& Key)
+{
+	if (!Context || !Action)
+	{
+		return;
+	}
+
+	for (const FEnhancedActionKeyMapping& Mapping : Context->GetMappings())
+	{
+		if (Mapping.Action == Action && Mapping.Key == Key)
+		{
+			return;
+		}
+	}
+
+	Context->MapKey(Action, Key);
+}
+}
+
 ATheGoldenAgePlayerController::ATheGoldenAgePlayerController()
 {
 	bShowMouseCursor = true;
@@ -155,6 +176,27 @@ void ATheGoldenAgePlayerController::AddDefaultMappingContext()
 			DefaultMappingContext->MapKey(InteractAction, EKeys::E);
 		}
 	}
+
+	MapActionToKeyIfMissing(
+		DefaultMappingContext,
+		LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_SpawnCommonChest.IA_SpawnCommonChest")),
+		EKeys::Seven);
+	MapActionToKeyIfMissing(
+		DefaultMappingContext,
+		LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_SpawnRareChest.IA_SpawnRareChest")),
+		EKeys::Eight);
+	MapActionToKeyIfMissing(
+		DefaultMappingContext,
+		LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_SpawnLegendaryChest.IA_SpawnLegendaryChest")),
+		EKeys::Nine);
+	MapActionToKeyIfMissing(
+		DefaultMappingContext,
+		LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_SpawnCustomChest.IA_SpawnCustomChest")),
+		EKeys::Zero);
+	MapActionToKeyIfMissing(
+		DefaultMappingContext,
+		LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_ClearChests.IA_ClearChests")),
+		EKeys::Hyphen);
 
 	if (ULocalPlayer* LocalPlayer = GetLocalPlayer())
 	{

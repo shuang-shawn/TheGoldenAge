@@ -88,6 +88,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Interaction")
 	void Interact(const struct FInputActionValue& Value);
 
+	void SpawnCommonChest(const struct FInputActionValue& Value);
+	void SpawnRareChest(const struct FInputActionValue& Value);
+	void SpawnLegendaryChest(const struct FInputActionValue& Value);
+	void SpawnCustomChest(const struct FInputActionValue& Value);
+	void ClearChests(const struct FInputActionValue& Value);
+
 	/** Called by a loot chest when a local mini-game round begins or ends. */
 	void NotifyChestMinigameStarted(ATheGoldenAgeLootChest* Chest);
 	void NotifyChestMinigameEnded(ATheGoldenAgeLootChest* Chest);
@@ -204,6 +210,21 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> InteractAction;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SpawnCommonChestAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SpawnRareChestAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SpawnLegendaryChestAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SpawnCustomChestAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> ClearChestsAction;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Movement")
 	float MinMovingSpeed = 10.f;
 
@@ -297,6 +318,7 @@ protected:
 	void CloseCommWheelAndResolve();
 	void ApplyLocalCommWheelSelection(const FString& SelectionText);
 	void TryInteractWithNearestChest();
+	void SpawnAdminChest(uint8 Rarity);
 	static ETheGoldenAgeChestArrowDirection ResolveChestDirectionFromMove(const FVector2D& MovementVector);
 	void HandleChestMinigameMove(const FVector2D& MovementVector);
 

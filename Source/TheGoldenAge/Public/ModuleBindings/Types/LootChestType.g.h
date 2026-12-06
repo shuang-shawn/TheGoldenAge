@@ -31,9 +31,12 @@ struct THEGOLDENAGE_API FLootChestType
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpacetimeDB")
     FSpacetimeDBTimestamp UpdatedAt;
 
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpacetimeDB")
+    uint8 Rarity = 0;
+
     FORCEINLINE bool operator==(const FLootChestType& Other) const
     {
-        return Id == Other.Id && Position == Other.Position && IsOpen == Other.IsOpen && SolverName == Other.SolverName && Outcome == Other.Outcome && UpdatedAt == Other.UpdatedAt;
+        return Id == Other.Id && Position == Other.Position && IsOpen == Other.IsOpen && SolverName == Other.SolverName && Outcome == Other.Outcome && UpdatedAt == Other.UpdatedAt && Rarity == Other.Rarity;
     }
 
     FORCEINLINE bool operator!=(const FLootChestType& Other) const
@@ -56,6 +59,7 @@ FORCEINLINE uint32 GetTypeHash(const FLootChestType& LootChestType)
     Hash = HashCombine(Hash, GetTypeHash(LootChestType.SolverName));
     Hash = HashCombine(Hash, GetTypeHash(LootChestType.Outcome));
     Hash = HashCombine(Hash, GetTypeHash(LootChestType.UpdatedAt));
+    Hash = HashCombine(Hash, GetTypeHash(LootChestType.Rarity));
     return Hash;
 }
 
@@ -63,5 +67,5 @@ namespace UE::SpacetimeDB
 {
     UE_SPACETIMEDB_ENABLE_TARRAY(FLootChestType);
 
-    UE_SPACETIMEDB_STRUCT(FLootChestType, Id, Position, IsOpen, SolverName, Outcome, UpdatedAt);
+    UE_SPACETIMEDB_STRUCT(FLootChestType, Id, Position, IsOpen, SolverName, Outcome, UpdatedAt, Rarity);
 }

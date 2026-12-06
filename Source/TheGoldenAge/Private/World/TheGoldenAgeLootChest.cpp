@@ -8,6 +8,10 @@
 #include "UI/TheGoldenAgeChestUnlockWidget.h"
 #include "UI/TheGoldenAgeMiniGameSettings.h"
 
+#include "Engine/PostProcessVolume.h"
+#include "EngineUtils.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
 #include "Animation/AnimSequence.h"
 #include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -39,7 +43,7 @@ ATheGoldenAgeLootChest::ATheGoldenAgeLootChest()
 	UnlockWidget->SetupAttachment(SceneRoot);
 	UnlockWidget->SetWidgetSpace(EWidgetSpace::Screen);
 	UnlockWidget->SetWidgetClass(UTheGoldenAgeChestUnlockWidget::StaticClass());
-	UnlockWidget->SetDrawSize(FVector2D(280.f, 160.f));
+	UnlockWidget->SetDrawSize(FVector2D(420.f, 300.f));
 	UnlockWidget->SetPivot(FVector2D(0.5f, 1.f));
 	UnlockWidget->SetRelativeLocation(FVector(0.f, 0.f, 400.f));
 	UnlockWidget->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -80,6 +84,12 @@ void ATheGoldenAgeLootChest::BeginPlay()
 	UpdateWidgetPresentation();
 }
 
+void ATheGoldenAgeLootChest::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	EndMinigame(false);
+	Super::EndPlay(EndPlayReason);
+}
+
 void ATheGoldenAgeLootChest::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -101,8 +111,7 @@ void ATheGoldenAgeLootChest::Tick(float DeltaSeconds)
 			TimeRemaining -= DeltaSeconds;
 			if (UnlockWidgetInstance)
 			{
-				const UTheGoldenAgeMiniGameSettings* Settings = GetSettings();
-				const float Duration = Settings ? Settings->DurationSeconds : 6.f;
+				const float Duration = GetActiveRarityConfig().DurationSeconds;
 				UnlockWidgetInstance->SetTimeRemaining(TimeRemaining, Duration);
 			}
 
@@ -153,8 +162,7 @@ bool ATheGoldenAgeLootChest::TryStartMinigame(ATheGoldenAgePlayerCharacter* Play
 	bMinigameActive = true;
 	ActivePlayer = Player;
 	SolvedCount = 0;
-	const UTheGoldenAgeMiniGameSettings* Settings = GetSettings();
-	TimeRemaining = Settings ? Settings->DurationSeconds : 6.f;
+	TimeRemaining = GetActiveRarityConfig().DurationSeconds;
 	GenerateSequence();
 
 	if (UCharacterMovementComponent* MoveComp = Player->GetCharacterMovement())
@@ -346,13 +354,28 @@ void ATheGoldenAgeLootChest::PlayClosedPose()
 	ChestMesh->SetPlayRate(-1.f);
 }
 
-void ATheGoldenAgeLootChest::ApplyServerState(bool bOpen, const FString& InSolverName, uint8 Outcome, bool bPlayOutcome)
+void ATheGoldenAgeLootChest::ApplyServerState(
+	bool bOpen,
+	const FString& InSolverName,
+	uint8 Outcome,
+	uint8 InRarity,
+	bool bPlayOutcome)
 {
 	const bool bWasOpen = bHasAppliedServerState && bIsOpen;
 	const uint8 PreviousOutcome = LastOutcome;
 	bIsOpen = bOpen;
 	SolverName = InSolverName;
 	LastOutcome = Outcome;
+
+	if (ChestRarity != InRarity)
+	{
+		ChestRarity = InRarity;
+		ApplyChestStencil();
+		if (const UWorld* World = GetWorld(); World && World->IsGameWorld())
+		{
+			ApplyOutlineMaterialParams(GetSettings());
+		}
+	}
 
 	ATheGoldenAgePlayerCharacter* LocalPawn = GetLocalPlayer();
 	const bool bLocalSolver = IsLocalSolver();
@@ -446,8 +469,7 @@ void ATheGoldenAgeLootChest::EndMinigame(bool bSucceeded)
 
 void ATheGoldenAgeLootChest::GenerateSequence()
 {
-	const UTheGoldenAgeMiniGameSettings* Settings = GetSettings();
-	const int32 Length = Settings ? FMath::Clamp(Settings->SequenceLength, 1, 8) : 4;
+	const int32 Length = FMath::Clamp(GetActiveRarityConfig().SequenceLength, 1, 32);
 	CurrentSequence.Reset();
 	CurrentSequence.Reserve(Length);
 
@@ -461,6 +483,17 @@ void ATheGoldenAgeLootChest::GenerateSequence()
 const UTheGoldenAgeMiniGameSettings* ATheGoldenAgeLootChest::GetSettings() const
 {
 	return UTheGoldenAgeMiniGameSettings::Get();
+}
+
+const FTheGoldenAgeChestRarityConfig& ATheGoldenAgeLootChest::GetActiveRarityConfig() const
+{
+	if (const UTheGoldenAgeMiniGameSettings* Settings = GetSettings())
+	{
+		return Settings->GetConfig(ChestRarity);
+	}
+
+	static const FTheGoldenAgeChestRarityConfig Fallback;
+	return Fallback;
 }
 
 void ATheGoldenAgeLootChest::ApplySettings()
@@ -480,6 +513,83 @@ void ATheGoldenAgeLootChest::ApplySettings()
 	if (ChestMesh && Settings->ChestMesh)
 	{
 		ChestMesh->SetSkeletalMesh(Settings->ChestMesh);
+	}
+
+	if (ChestMesh)
+	{
+		ChestMesh->SetRenderCustomDepth(true);
+		ApplyChestStencil();
+	}
+
+	if (const UWorld* World = GetWorld(); World && World->IsGameWorld())
+	{
+		ApplyOutlineMaterialParams(Settings);
+	}
+}
+
+void ATheGoldenAgeLootChest::ApplyChestStencil()
+{
+	if (!ChestMesh)
+	{
+		return;
+	}
+
+	const uint8 Clamped = static_cast<uint8>(FMath::Clamp(static_cast<int32>(ChestRarity), 0, 3));
+	ChestMesh->SetRenderCustomDepth(true);
+	ChestMesh->SetCustomDepthStencilWriteMask(ERendererStencilMask::ERSM_Default);
+	ChestMesh->SetCustomDepthStencilValue(static_cast<int32>(Clamped) + 1);
+}
+
+void ATheGoldenAgeLootChest::ApplyOutlineMaterialParams(const UTheGoldenAgeMiniGameSettings* Settings)
+{
+	UWorld* World = GetWorld();
+	if (!World || !Settings)
+	{
+		return;
+	}
+
+	static const FName ThicknessName(TEXT("Thickness"));
+	static const FName ColorNames[] = {
+		TEXT("ColorCommon"),
+		TEXT("ColorRare"),
+		TEXT("ColorLegendary"),
+		TEXT("ColorCustom")
+	};
+	const float Thickness = FMath::Clamp(Settings->OutlineThickness, 0.5f, 6.f);
+
+	for (TActorIterator<APostProcessVolume> It(World); It; ++It)
+	{
+		APostProcessVolume* Volume = *It;
+		if (!Volume)
+		{
+			continue;
+		}
+
+		TArray<FWeightedBlendable>& Blendables = Volume->Settings.WeightedBlendables.Array;
+		for (FWeightedBlendable& Entry : Blendables)
+		{
+			UMaterialInterface* Material = Cast<UMaterialInterface>(Entry.Object);
+			const UMaterial* Base = Material ? Material->GetBaseMaterial() : nullptr;
+			if (!Base || Base->GetFName() != TEXT("M_ChestOutline"))
+			{
+				continue;
+			}
+
+			UMaterialInstanceDynamic* Dynamic = Cast<UMaterialInstanceDynamic>(Material);
+			if (!Dynamic)
+			{
+				Dynamic = UMaterialInstanceDynamic::Create(Material, Volume);
+				Entry.Object = Dynamic;
+			}
+
+			Dynamic->SetScalarParameterValue(ThicknessName, Thickness);
+			for (int32 RarityIndex = 0; RarityIndex < 4; ++RarityIndex)
+			{
+				Dynamic->SetVectorParameterValue(
+					ColorNames[RarityIndex],
+					Settings->GetConfig(static_cast<uint8>(RarityIndex)).OutlineColor);
+			}
+		}
 	}
 }
 

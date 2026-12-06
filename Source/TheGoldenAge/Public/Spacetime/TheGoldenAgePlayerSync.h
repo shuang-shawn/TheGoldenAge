@@ -50,6 +50,14 @@ public:
 	/** Sends trimmed chat text through the send_chat reducer. */
 	void SendChatMessage(const FString& Text);
 
+	/** Admin-only. Asks the server to insert a loot chest in front of this player. Rarity is 0–3. */
+	void RequestSpawnLootChest(uint8 Rarity);
+
+	/** Admin-only. Asks the server to delete every loot chest. */
+	void RequestClearLootChests();
+
+	bool IsLocalAdmin() const { return bLocalIsAdmin; }
+
 	/** Publishes whether the local chat box is focused. Other clients read player.is_typing. */
 	void SetLocalPlayerTyping(bool bTyping);
 
@@ -86,6 +94,8 @@ private:
 	void DismissLoginWidget();
 	void ShowChatWidget();
 	void DismissChatWidget();
+	void NoteLocalAdmin(bool bIsAdmin);
+	void ShowLocalAdminNotice();
 	void SetGameplayInputBlocked(bool bBlocked);
 
 	UFUNCTION()
@@ -158,6 +168,9 @@ private:
 	bool bLocalPossessionReady = false;
 	bool bLocalTypingDesired = false;
 	bool bHasPublishedTyping = false;
+	bool bLocalIsAdmin = false;
+	bool bLocalAdminNoticeShown = false;
+	bool bPendingAdminNotice = false;
 	bool bPlayChosen = false;
 	bool bHasSpawnAnchor = false;
 	FString LocalUsername;

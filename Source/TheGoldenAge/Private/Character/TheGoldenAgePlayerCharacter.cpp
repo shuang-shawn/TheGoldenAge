@@ -230,6 +230,41 @@ ATheGoldenAgePlayerCharacter::ATheGoldenAgePlayerCharacter()
 		InteractAction = InteractActionAsset.Object;
 	}
 
+	static ConstructorHelpers::FObjectFinder<UInputAction> SpawnCommonChestActionAsset(
+		TEXT("/Game/_Main/Input/IA_SpawnCommonChest.IA_SpawnCommonChest"));
+	if (SpawnCommonChestActionAsset.Succeeded())
+	{
+		SpawnCommonChestAction = SpawnCommonChestActionAsset.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UInputAction> SpawnRareChestActionAsset(
+		TEXT("/Game/_Main/Input/IA_SpawnRareChest.IA_SpawnRareChest"));
+	if (SpawnRareChestActionAsset.Succeeded())
+	{
+		SpawnRareChestAction = SpawnRareChestActionAsset.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UInputAction> SpawnLegendaryChestActionAsset(
+		TEXT("/Game/_Main/Input/IA_SpawnLegendaryChest.IA_SpawnLegendaryChest"));
+	if (SpawnLegendaryChestActionAsset.Succeeded())
+	{
+		SpawnLegendaryChestAction = SpawnLegendaryChestActionAsset.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UInputAction> SpawnCustomChestActionAsset(
+		TEXT("/Game/_Main/Input/IA_SpawnCustomChest.IA_SpawnCustomChest"));
+	if (SpawnCustomChestActionAsset.Succeeded())
+	{
+		SpawnCustomChestAction = SpawnCustomChestActionAsset.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UInputAction> ClearChestsActionAsset(
+		TEXT("/Game/_Main/Input/IA_ClearChests.IA_ClearChests"));
+	if (ClearChestsActionAsset.Succeeded())
+	{
+		ClearChestsAction = ClearChestsActionAsset.Object;
+	}
+
 	static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> HeroAttackSequenceAsset(
 		TEXT("/Game/RPGHeroSquad/Animation/TinyHero/Anim_Attack01_TinyHero.Anim_Attack01_TinyHero"));
 	if (HeroAttackSequenceAsset.Succeeded())
@@ -394,6 +429,47 @@ void ATheGoldenAgePlayerCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 		if (InteractAction)
 		{
 			EnhancedInput->BindAction(InteractAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::Interact);
+		}
+
+		if (!SpawnCommonChestAction)
+		{
+			SpawnCommonChestAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_SpawnCommonChest.IA_SpawnCommonChest"));
+		}
+		if (SpawnCommonChestAction)
+		{
+			EnhancedInput->BindAction(SpawnCommonChestAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::SpawnCommonChest);
+		}
+		if (!SpawnRareChestAction)
+		{
+			SpawnRareChestAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_SpawnRareChest.IA_SpawnRareChest"));
+		}
+		if (SpawnRareChestAction)
+		{
+			EnhancedInput->BindAction(SpawnRareChestAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::SpawnRareChest);
+		}
+		if (!SpawnLegendaryChestAction)
+		{
+			SpawnLegendaryChestAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_SpawnLegendaryChest.IA_SpawnLegendaryChest"));
+		}
+		if (SpawnLegendaryChestAction)
+		{
+			EnhancedInput->BindAction(SpawnLegendaryChestAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::SpawnLegendaryChest);
+		}
+		if (!SpawnCustomChestAction)
+		{
+			SpawnCustomChestAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_SpawnCustomChest.IA_SpawnCustomChest"));
+		}
+		if (SpawnCustomChestAction)
+		{
+			EnhancedInput->BindAction(SpawnCustomChestAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::SpawnCustomChest);
+		}
+		if (!ClearChestsAction)
+		{
+			ClearChestsAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/_Main/Input/IA_ClearChests.IA_ClearChests"));
+		}
+		if (ClearChestsAction)
+		{
+			EnhancedInput->BindAction(ClearChestsAction, ETriggerEvent::Started, this, &ATheGoldenAgePlayerCharacter::ClearChests);
 		}
 	}
 }
@@ -1496,6 +1572,58 @@ void ATheGoldenAgePlayerCharacter::Interact(const FInputActionValue& /*Value*/)
 	}
 
 	TryInteractWithNearestChest();
+}
+
+void ATheGoldenAgePlayerCharacter::SpawnCommonChest(const FInputActionValue& /*Value*/)
+{
+	SpawnAdminChest(0);
+}
+
+void ATheGoldenAgePlayerCharacter::SpawnRareChest(const FInputActionValue& /*Value*/)
+{
+	SpawnAdminChest(1);
+}
+
+void ATheGoldenAgePlayerCharacter::SpawnLegendaryChest(const FInputActionValue& /*Value*/)
+{
+	SpawnAdminChest(2);
+}
+
+void ATheGoldenAgePlayerCharacter::SpawnCustomChest(const FInputActionValue& /*Value*/)
+{
+	SpawnAdminChest(3);
+}
+
+void ATheGoldenAgePlayerCharacter::ClearChests(const FInputActionValue& /*Value*/)
+{
+	if (!IsLocallyControlled() || IsDead() || IsPresenceBlockingMovement() || IsLocalChatBlockingInput() || bCommWheelActive)
+	{
+		return;
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		if (UTheGoldenAgePlayerSync* Sync = World->GetSubsystem<UTheGoldenAgePlayerSync>())
+		{
+			Sync->RequestClearLootChests();
+		}
+	}
+}
+
+void ATheGoldenAgePlayerCharacter::SpawnAdminChest(uint8 Rarity)
+{
+	if (!IsLocallyControlled() || IsDead() || IsPresenceBlockingMovement() || IsLocalChatBlockingInput() || bCommWheelActive || IsChestMinigameActive())
+	{
+		return;
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		if (UTheGoldenAgePlayerSync* Sync = World->GetSubsystem<UTheGoldenAgePlayerSync>())
+		{
+			Sync->RequestSpawnLootChest(Rarity);
+		}
+	}
 }
 
 void ATheGoldenAgePlayerCharacter::NotifyChestMinigameStarted(ATheGoldenAgeLootChest* Chest)

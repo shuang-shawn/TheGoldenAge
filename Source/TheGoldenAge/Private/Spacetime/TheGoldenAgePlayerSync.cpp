@@ -583,6 +583,9 @@ void UTheGoldenAgePlayerSync::Disconnect()
 	bLocalPossessionReady = false;
 	bLocalTypingDesired = false;
 	bHasPublishedTyping = false;
+	bLocalIsAdmin = false;
+	bLocalAdminNoticeShown = false;
+	bPendingAdminNotice = false;
 	LocalUsername.Reset();
 	PendingUsername.Reset();
 	PendingPassword.Reset();
@@ -674,6 +677,9 @@ void UTheGoldenAgePlayerSync::HandleDisconnect(UDbConnection* InConn, const FStr
 	bLocalPossessionReady = false;
 	bLocalTypingDesired = false;
 	bHasPublishedTyping = false;
+	bLocalIsAdmin = false;
+	bLocalAdminNoticeShown = false;
+	bPendingAdminNotice = false;
 	bHasLocalPlayerIdentity = false;
 	LocalPlayerIdentity = FSpacetimeDBIdentity();
 	LocalUsername.Reset();
@@ -904,6 +910,10 @@ void UTheGoldenAgePlayerSync::HandleLoginReducer(
 
 	DismissLoginWidget();
 	ShowChatWidget();
+	if (bPendingAdminNotice)
+	{
+		ShowLocalAdminNotice();
+	}
 	TimeSinceSync = SyncIntervalSeconds;
 
 	if (bNeedsInitialPublish)
@@ -983,6 +993,59 @@ void UTheGoldenAgePlayerSync::SendChatMessage(const FString& Text)
 	}
 
 	Conn->Reducers->SendChat(Trimmed);
+}
+
+void UTheGoldenAgePlayerSync::RequestSpawnLootChest(uint8 Rarity)
+{
+	if (!bLocalIsAdmin || !Conn || !Conn->Reducers || !bLoggedIn || Rarity > 3)
+	{
+		return;
+	}
+
+	Conn->Reducers->SpawnLootChest(Rarity);
+}
+
+void UTheGoldenAgePlayerSync::RequestClearLootChests()
+{
+	if (!bLocalIsAdmin || !Conn || !Conn->Reducers || !bLoggedIn)
+	{
+		return;
+	}
+
+	Conn->Reducers->ClearLootChests();
+}
+
+void UTheGoldenAgePlayerSync::NoteLocalAdmin(bool bIsAdmin)
+{
+	bLocalIsAdmin = bIsAdmin;
+	if (!bIsAdmin)
+	{
+		bLocalAdminNoticeShown = false;
+		bPendingAdminNotice = false;
+		return;
+	}
+
+	if (!ChatWidget)
+	{
+		bPendingAdminNotice = true;
+		return;
+	}
+
+	ShowLocalAdminNotice();
+}
+
+void UTheGoldenAgePlayerSync::ShowLocalAdminNotice()
+{
+	bPendingAdminNotice = false;
+	if (!ChatWidget || bLocalAdminNoticeShown || !bLocalIsAdmin)
+	{
+		return;
+	}
+
+	bLocalAdminNoticeShown = true;
+	ChatWidget->AppendChatMessage(
+		TEXT("Server"),
+		TEXT("You are an admin. Press 7 for a common chest, 8 rare, 9 legendary, 0 custom, and - to erase every chest."));
 }
 
 void UTheGoldenAgePlayerSync::SetLocalPlayerTyping(bool bTyping)
@@ -1370,6 +1433,7 @@ void UTheGoldenAgePlayerSync::ApplyPlayerRow(const FPlayerType& Row, bool bPlayP
 	{
 		LocalPlayerIdentity = Row.Identity;
 		bHasLocalPlayerIdentity = true;
+		NoteLocalAdmin(Row.IsAdmin);
 	}
 
 	APawn* Pawn = EnsurePlayerPawn(Row);

@@ -27,6 +27,7 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void OnConstruction(const FTransform& Transform) override;
 
 	bool IsOpen() const { return bIsOpen; }
@@ -49,7 +50,7 @@ public:
 	void RequestStartFromLocal(ATheGoldenAgePlayerCharacter* Player);
 
 	/** Applies a public loot_chest row. Sounds play only when bPlayOutcome is true and outcome changes. */
-	void ApplyServerState(bool bOpen, const FString& InSolverName, uint8 Outcome, bool bPlayOutcome);
+	void ApplyServerState(bool bOpen, const FString& InSolverName, uint8 Outcome, uint8 InRarity, bool bPlayOutcome);
 
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Chest")
@@ -66,6 +67,9 @@ protected:
 
 private:
 	void ApplySettings();
+	void ApplyOutlineMaterialParams(const class UTheGoldenAgeMiniGameSettings* Settings);
+	void ApplyChestStencil();
+	const struct FTheGoldenAgeChestRarityConfig& GetActiveRarityConfig() const;
 	const class UTheGoldenAgeMiniGameSettings* GetSettings() const;
 	void UpdateWidgetPresentation();
 	void GenerateSequence();
@@ -96,5 +100,6 @@ private:
 	uint8 LastOutcome = 0;
 	uint64 ServerChestId = 0;
 	FString SolverName;
+	uint8 ChestRarity = 0;
 	float InteractRadius = 300.f;
 };

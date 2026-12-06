@@ -13,6 +13,7 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "ModuleBindings/ReducerBase.g.h"
 #include "ModuleBindings/Reducers/CancelLootChest.g.h"
+#include "ModuleBindings/Reducers/ClearLootChests.g.h"
 #include "ModuleBindings/Reducers/CompleteLootChest.g.h"
 #include "ModuleBindings/Reducers/DamageMonster.g.h"
 #include "ModuleBindings/Reducers/DamagePlayer.g.h"
@@ -24,7 +25,9 @@
 #include "ModuleBindings/Reducers/SeedMonsters.g.h"
 #include "ModuleBindings/Reducers/SendChat.g.h"
 #include "ModuleBindings/Reducers/SendCommPing.g.h"
+#include "ModuleBindings/Reducers/SetLootChestRarity.g.h"
 #include "ModuleBindings/Reducers/SetPlayerTyping.g.h"
+#include "ModuleBindings/Reducers/SpawnLootChest.g.h"
 #include "ModuleBindings/Reducers/StartLootChest.g.h"
 #include "ModuleBindings/Reducers/UpdatePlayerTransform.g.h"
 #include "ModuleBindings/Types/ChatMessageType.g.h"
@@ -122,6 +125,7 @@ UENUM(BlueprintType, Category = "SpacetimeDB")
 enum class EReducerTag : uint8
 {
     CancelLootChest,
+    ClearLootChests,
     CompleteLootChest,
     DamageMonster,
     DamagePlayer,
@@ -133,7 +137,9 @@ enum class EReducerTag : uint8
     SeedMonsters,
     SendChat,
     SendCommPing,
+    SetLootChestRarity,
     SetPlayerTyping,
+    SpawnLootChest,
     StartLootChest,
     UpdatePlayerTransform
 };
@@ -147,7 +153,7 @@ public:
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
     EReducerTag Tag = static_cast<EReducerTag>(0);
 
-    TVariant<FCancelLootChestArgs, FCompleteLootChestArgs, FDamageMonsterArgs, FDamagePlayerArgs, FEnsureMonsterTickArgs, FFailLootChestArgs, FLoginArgs, FMonsterAttackPlayerArgs, FSeedLootChestsArgs, FSeedMonstersArgs, FSendChatArgs, FSendCommPingArgs, FSetPlayerTypingArgs, FStartLootChestArgs, FUpdatePlayerTransformArgs> Data;
+    TVariant<FCancelLootChestArgs, FClearLootChestsArgs, FCompleteLootChestArgs, FDamageMonsterArgs, FDamagePlayerArgs, FEnsureMonsterTickArgs, FFailLootChestArgs, FLoginArgs, FMonsterAttackPlayerArgs, FSeedLootChestsArgs, FSeedMonstersArgs, FSendChatArgs, FSendCommPingArgs, FSetLootChestRarityArgs, FSetPlayerTypingArgs, FSpawnLootChestArgs, FStartLootChestArgs, FUpdatePlayerTransformArgs> Data;
 
     // Optional metadata
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
@@ -169,6 +175,22 @@ public:
     {
         ensureMsgf(IsCancelLootChest(), TEXT("Reducer does not hold CancelLootChest!"));
         return Data.Get<FCancelLootChestArgs>();
+    }
+
+    static FReducer ClearLootChests(const FClearLootChestsArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::ClearLootChests;
+        Out.Data.Set<FClearLootChestsArgs>(Value);
+        Out.ReducerName = TEXT("clear_loot_chests");
+        return Out;
+    }
+
+    FORCEINLINE bool IsClearLootChests() const { return Tag == EReducerTag::ClearLootChests; }
+    FORCEINLINE FClearLootChestsArgs GetAsClearLootChests() const
+    {
+        ensureMsgf(IsClearLootChests(), TEXT("Reducer does not hold ClearLootChests!"));
+        return Data.Get<FClearLootChestsArgs>();
     }
 
     static FReducer CompleteLootChest(const FCompleteLootChestArgs& Value)
@@ -347,6 +369,22 @@ public:
         return Data.Get<FSendCommPingArgs>();
     }
 
+    static FReducer SetLootChestRarity(const FSetLootChestRarityArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::SetLootChestRarity;
+        Out.Data.Set<FSetLootChestRarityArgs>(Value);
+        Out.ReducerName = TEXT("set_loot_chest_rarity");
+        return Out;
+    }
+
+    FORCEINLINE bool IsSetLootChestRarity() const { return Tag == EReducerTag::SetLootChestRarity; }
+    FORCEINLINE FSetLootChestRarityArgs GetAsSetLootChestRarity() const
+    {
+        ensureMsgf(IsSetLootChestRarity(), TEXT("Reducer does not hold SetLootChestRarity!"));
+        return Data.Get<FSetLootChestRarityArgs>();
+    }
+
     static FReducer SetPlayerTyping(const FSetPlayerTypingArgs& Value)
     {
         FReducer Out;
@@ -361,6 +399,22 @@ public:
     {
         ensureMsgf(IsSetPlayerTyping(), TEXT("Reducer does not hold SetPlayerTyping!"));
         return Data.Get<FSetPlayerTypingArgs>();
+    }
+
+    static FReducer SpawnLootChest(const FSpawnLootChestArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::SpawnLootChest;
+        Out.Data.Set<FSpawnLootChestArgs>(Value);
+        Out.ReducerName = TEXT("spawn_loot_chest");
+        return Out;
+    }
+
+    FORCEINLINE bool IsSpawnLootChest() const { return Tag == EReducerTag::SpawnLootChest; }
+    FORCEINLINE FSpawnLootChestArgs GetAsSpawnLootChest() const
+    {
+        ensureMsgf(IsSpawnLootChest(), TEXT("Reducer does not hold SpawnLootChest!"));
+        return Data.Get<FSpawnLootChestArgs>();
     }
 
     static FReducer StartLootChest(const FStartLootChestArgs& Value)
@@ -402,6 +456,8 @@ public:
         {
         case EReducerTag::CancelLootChest:
             return GetAsCancelLootChest() == Other.GetAsCancelLootChest();
+        case EReducerTag::ClearLootChests:
+            return GetAsClearLootChests() == Other.GetAsClearLootChests();
         case EReducerTag::CompleteLootChest:
             return GetAsCompleteLootChest() == Other.GetAsCompleteLootChest();
         case EReducerTag::DamageMonster:
@@ -424,8 +480,12 @@ public:
             return GetAsSendChat() == Other.GetAsSendChat();
         case EReducerTag::SendCommPing:
             return GetAsSendCommPing() == Other.GetAsSendCommPing();
+        case EReducerTag::SetLootChestRarity:
+            return GetAsSetLootChestRarity() == Other.GetAsSetLootChestRarity();
         case EReducerTag::SetPlayerTyping:
             return GetAsSetPlayerTyping() == Other.GetAsSetPlayerTyping();
+        case EReducerTag::SpawnLootChest:
+            return GetAsSpawnLootChest() == Other.GetAsSpawnLootChest();
         case EReducerTag::StartLootChest:
             return GetAsStartLootChest() == Other.GetAsStartLootChest();
         case EReducerTag::UpdatePlayerTransform:
@@ -454,6 +514,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FCancelLootChestArgs GetAsCancelLootChest(const FReducer& Reducer) {
         return Reducer.GetAsCancelLootChest();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer ClearLootChests(const FClearLootChestsArgs& Value) {
+        return FReducer::ClearLootChests(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsClearLootChests(const FReducer& Reducer) { return Reducer.IsClearLootChests(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FClearLootChestsArgs GetAsClearLootChests(const FReducer& Reducer) {
+        return Reducer.GetAsClearLootChests();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -600,6 +673,19 @@ private:
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer SetLootChestRarity(const FSetLootChestRarityArgs& Value) {
+        return FReducer::SetLootChestRarity(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsSetLootChestRarity(const FReducer& Reducer) { return Reducer.IsSetLootChestRarity(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FSetLootChestRarityArgs GetAsSetLootChestRarity(const FReducer& Reducer) {
+        return Reducer.GetAsSetLootChestRarity();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
     static FReducer SetPlayerTyping(const FSetPlayerTypingArgs& Value) {
         return FReducer::SetPlayerTyping(Value);
     }
@@ -610,6 +696,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FSetPlayerTypingArgs GetAsSetPlayerTyping(const FReducer& Reducer) {
         return Reducer.GetAsSetPlayerTyping();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer SpawnLootChest(const FSpawnLootChestArgs& Value) {
+        return FReducer::SpawnLootChest(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsSpawnLootChest(const FReducer& Reducer) { return Reducer.IsSpawnLootChest(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FSpawnLootChestArgs GetAsSpawnLootChest(const FReducer& Reducer) {
+        return Reducer.GetAsSpawnLootChest();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -1090,6 +1189,19 @@ public:
     bool InvokeCancelLootChest(const FReducerEventContext& Context, const UCancelLootChestReducer* Args);
     bool InvokeCancelLootChestWithArgs(const FReducerEventContext& Context, const FCancelLootChestArgs& Args);
 
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+        FClearLootChestsHandler,
+        const FReducerEventContext&, Context
+    );
+    UPROPERTY(BlueprintAssignable, Category="SpacetimeDB")
+    FClearLootChestsHandler OnClearLootChests;
+
+    UFUNCTION(BlueprintCallable, Category="SpacetimeDB")
+    void ClearLootChests();
+
+    bool InvokeClearLootChests(const FReducerEventContext& Context, const UClearLootChestsReducer* Args);
+    bool InvokeClearLootChestsWithArgs(const FReducerEventContext& Context, const FClearLootChestsArgs& Args);
+
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
         FCompleteLootChestHandler,
         const FReducerEventContext&, Context,
@@ -1248,6 +1360,21 @@ public:
     bool InvokeSendCommPing(const FReducerEventContext& Context, const USendCommPingReducer* Args);
     bool InvokeSendCommPingWithArgs(const FReducerEventContext& Context, const FSendCommPingArgs& Args);
 
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(
+        FSetLootChestRarityHandler,
+        const FReducerEventContext&, Context,
+        uint64, ChestId,
+        uint8, Rarity
+    );
+    // NOTE: Not exposed to Blueprint because uint64 types are not Blueprint-compatible
+    FSetLootChestRarityHandler OnSetLootChestRarity;
+
+    // NOTE: Not exposed to Blueprint because uint64 types are not Blueprint-compatible
+    void SetLootChestRarity(const uint64 ChestId, const uint8 Rarity);
+
+    bool InvokeSetLootChestRarity(const FReducerEventContext& Context, const USetLootChestRarityReducer* Args);
+    bool InvokeSetLootChestRarityWithArgs(const FReducerEventContext& Context, const FSetLootChestRarityArgs& Args);
+
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
         FSetPlayerTypingHandler,
         const FReducerEventContext&, Context,
@@ -1261,6 +1388,20 @@ public:
 
     bool InvokeSetPlayerTyping(const FReducerEventContext& Context, const USetPlayerTypingReducer* Args);
     bool InvokeSetPlayerTypingWithArgs(const FReducerEventContext& Context, const FSetPlayerTypingArgs& Args);
+
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+        FSpawnLootChestHandler,
+        const FReducerEventContext&, Context,
+        uint8, Rarity
+    );
+    UPROPERTY(BlueprintAssignable, Category="SpacetimeDB")
+    FSpawnLootChestHandler OnSpawnLootChest;
+
+    UFUNCTION(BlueprintCallable, Category="SpacetimeDB")
+    void SpawnLootChest(const uint8 Rarity);
+
+    bool InvokeSpawnLootChest(const FReducerEventContext& Context, const USpawnLootChestReducer* Args);
+    bool InvokeSpawnLootChestWithArgs(const FReducerEventContext& Context, const FSpawnLootChestArgs& Args);
 
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
         FStartLootChestHandler,
@@ -1377,7 +1518,7 @@ struct THEGOLDENAGE_API FCommPingIxCols
 struct THEGOLDENAGE_API FLootChestCols
 {
     explicit FLootChestCols(const char* TableName)
-        : Id(TableName, "id"), Position(TableName, "position"), IsOpen(TableName, "is_open"), SolverName(TableName, "solver_name"), Outcome(TableName, "outcome"), UpdatedAt(TableName, "updated_at") {}
+        : Id(TableName, "id"), Position(TableName, "position"), IsOpen(TableName, "is_open"), SolverName(TableName, "solver_name"), Outcome(TableName, "outcome"), UpdatedAt(TableName, "updated_at"), Rarity(TableName, "rarity") {}
 
     ::SpacetimeDB::query_builder::Col<FLootChestType, uint64> Id;
     ::SpacetimeDB::query_builder::Col<FLootChestType, FDbVector3Type> Position;
@@ -1385,6 +1526,7 @@ struct THEGOLDENAGE_API FLootChestCols
     ::SpacetimeDB::query_builder::Col<FLootChestType, FString> SolverName;
     ::SpacetimeDB::query_builder::Col<FLootChestType, uint8> Outcome;
     ::SpacetimeDB::query_builder::Col<FLootChestType, FSpacetimeDBTimestamp> UpdatedAt;
+    ::SpacetimeDB::query_builder::Col<FLootChestType, uint8> Rarity;
 };
 
 struct THEGOLDENAGE_API FLootChestIxCols
@@ -1438,7 +1580,7 @@ namespace SpacetimeDB::query_builder
 struct THEGOLDENAGE_API FPlayerCols
 {
     explicit FPlayerCols(const char* TableName)
-        : Name(TableName, "name"), Identity(TableName, "identity"), Position(TableName, "position"), Rotation(TableName, "rotation"), Online(TableName, "online"), UpdatedAt(TableName, "updated_at"), Role(TableName, "role"), Health(TableName, "health"), IsAttacking(TableName, "is_attacking"), IsTyping(TableName, "is_typing") {}
+        : Name(TableName, "name"), Identity(TableName, "identity"), Position(TableName, "position"), Rotation(TableName, "rotation"), Online(TableName, "online"), UpdatedAt(TableName, "updated_at"), Role(TableName, "role"), Health(TableName, "health"), IsAttacking(TableName, "is_attacking"), IsTyping(TableName, "is_typing"), IsAdmin(TableName, "is_admin") {}
 
     ::SpacetimeDB::query_builder::Col<FPlayerType, FString> Name;
     ::SpacetimeDB::query_builder::Col<FPlayerType, FSpacetimeDBIdentity> Identity;
@@ -1450,6 +1592,7 @@ struct THEGOLDENAGE_API FPlayerCols
     ::SpacetimeDB::query_builder::Col<FPlayerType, float> Health;
     ::SpacetimeDB::query_builder::Col<FPlayerType, bool> IsAttacking;
     ::SpacetimeDB::query_builder::Col<FPlayerType, bool> IsTyping;
+    ::SpacetimeDB::query_builder::Col<FPlayerType, bool> IsAdmin;
 };
 
 struct THEGOLDENAGE_API FPlayerIxCols
@@ -1917,6 +2060,15 @@ public:
         return Column;
     }
 
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|LootChest|Columns", meta=(DisplayName="LootChest Rarity"))
+    static FBlueprintUInt8Column LootChestRarity(const FLootChestQuery& Query)
+    {
+        FBlueprintUInt8Column Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("loot_chest") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("rarity");
+        return Column;
+    }
+
     UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|LootChest", meta=(DisplayName="LootChest Where"))
     static FLootChestQuery LootChestWhere(FLootChestQuery Query, const FBlueprintPredicate& Predicate)
     {
@@ -2116,6 +2268,15 @@ public:
         FBlueprintBoolColumn Column;
         Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("player") : Query.ResultSourceName;
         Column.ColumnName = TEXT("is_typing");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|Player|Columns", meta=(DisplayName="Player IsAdmin"))
+    static FBlueprintBoolColumn PlayerIsAdmin(const FPlayerQuery& Query)
+    {
+        FBlueprintBoolColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("player") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("is_admin");
         return Column;
     }
 

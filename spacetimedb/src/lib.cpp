@@ -56,8 +56,10 @@ struct Player
     bool is_attacking;
     // True while that client has the chat text box focused.
     bool is_typing;
+    // Set when the player sends the chat text "/admin". Persists on the row.
+    bool is_admin;
 };
-SPACETIMEDB_STRUCT(Player, name, identity, position, rotation, online, updated_at, role, health, is_attacking, is_typing)
+SPACETIMEDB_STRUCT(Player, name, identity, position, rotation, online, updated_at, role, health, is_attacking, is_typing, is_admin)
 SPACETIMEDB_TABLE(Player, player, Public)
 FIELD_PrimaryKey(player, name)
 FIELD_Unique(player, identity)
@@ -65,6 +67,7 @@ FIELD_Default(player, role, uint8_t{0})
 FIELD_Default(player, health, 100.f)
 FIELD_Default(player, is_attacking, false)
 FIELD_Default(player, is_typing, false)
+FIELD_Default(player, is_admin, false)
 
 // Private. Which live connection may move which username.
 struct PlayerSession
@@ -205,12 +208,14 @@ struct LootChest
     std::string solver_name;
     uint8_t outcome;
     Timestamp updated_at;
+    uint8_t rarity;
 };
-SPACETIMEDB_STRUCT(LootChest, id, position, is_open, solver_name, outcome, updated_at)
+SPACETIMEDB_STRUCT(LootChest, id, position, is_open, solver_name, outcome, updated_at, rarity)
 SPACETIMEDB_TABLE(LootChest, loot_chest, Public)
 FIELD_PrimaryKeyAutoInc(loot_chest, id)
 FIELD_Default(loot_chest, is_open, false)
 FIELD_Default(loot_chest, outcome, uint8_t{0})
+FIELD_Default(loot_chest, rarity, uint8_t{0})
 
 // Private. One row while a player is the solver. Disconnect and death look up this key
 // instead of scanning every chest. Clients never subscribe to it.
@@ -250,6 +255,8 @@ constexpr int64_t kPlayerRespawnDelayMillis = 1000;
 constexpr int64_t kMonsterRespawnDelayMillis = 1000;
 constexpr int64_t kLootChestResetDelayMillis = 10000;
 constexpr float kLootChestInteractRadius = 350.f;
+constexpr float kAdminChestForwardDistance = 200.f;
+constexpr float kPlayerCapsuleHalfHeight = 96.f;
 constexpr uint8_t kLootChestOutcomeNone = 0;
 constexpr uint8_t kLootChestOutcomeOpened = 1;
 constexpr uint8_t kLootChestOutcomeFailed = 2;
@@ -347,6 +354,7 @@ void BindConnection(ReducerContext& ctx, const ConnectionId& Connection, const s
                 OtherPlayer->online = false;
                 OtherPlayer->is_attacking = false;
                 OtherPlayer->is_typing = false;
+                OtherPlayer->is_admin = false;
                 OtherPlayer->updated_at = ctx.timestamp;
                 ctx.db[player_name].update(*OtherPlayer);
             }
@@ -376,6 +384,7 @@ void SetPlayerOfflineByConnection(ReducerContext& ctx)
             PlayerRow->online = false;
             PlayerRow->is_attacking = false;
             PlayerRow->is_typing = false;
+            PlayerRow->is_admin = false;
             PlayerRow->updated_at = ctx.timestamp;
             ctx.db[player_name].update(*PlayerRow);
         }
@@ -886,7 +895,8 @@ void SeedLootChestsIfEmpty(ReducerContext& ctx)
         false,
         std::string(),
         kLootChestOutcomeNone,
-        ctx.timestamp
+        ctx.timestamp,
+        uint8_t{0}
     });
     LOG_INFO("Seeded loot chest at (-270, 3320)");
 }
@@ -911,6 +921,25 @@ SPACETIMEDB_REDUCER(seed_monsters, ReducerContext ctx)
 SPACETIMEDB_REDUCER(seed_loot_chests, ReducerContext ctx)
 {
     SeedLootChestsIfEmpty(ctx);
+    return Ok();
+}
+
+SPACETIMEDB_REDUCER(set_loot_chest_rarity, ReducerContext ctx, uint64_t chest_id, uint8_t rarity)
+{
+    auto Chest = ctx.db[loot_chest_id].find(chest_id);
+    if (!Chest)
+    {
+        return Err("Unknown chest");
+    }
+
+    if (rarity > 3)
+    {
+        rarity = 3;
+    }
+
+    Chest->rarity = rarity;
+    Chest->updated_at = ctx.timestamp;
+    ctx.db[loot_chest_id].update(*Chest);
     return Ok();
 }
 
@@ -1206,6 +1235,7 @@ SPACETIMEDB_REDUCER(login, ReducerContext ctx, std::string name, std::string pas
         role,
         kPlayerMaxHealth,
         false,
+        false,
         false
     });
     EnsureMonsterTick(ctx);
@@ -1492,7 +1522,106 @@ SPACETIMEDB_REDUCER(send_chat, ReducerContext ctx, std::string text)
         return Err("Message contains invalid characters");
     }
 
+    // Exact command. Do not insert a chat row, so other players never see it.
+    if (text == "/admin")
+    {
+        if (!PlayerRow->is_admin)
+        {
+            PlayerRow->is_admin = true;
+            PlayerRow->updated_at = ctx.timestamp;
+            ctx.db[player_name].update(*PlayerRow);
+        }
+        return Ok();
+    }
+
     ctx.db[chat_message].insert(ChatMessage{PlayerRow->name, text, ctx.timestamp});
+    return Ok();
+}
+
+// Admin-only. Inserts a closed chest 200 cm along the caller's facing, on the ground under the capsule.
+SPACETIMEDB_REDUCER(spawn_loot_chest, ReducerContext ctx, uint8_t rarity)
+{
+    if (!ctx.connection_id)
+    {
+        return Err("Not logged in");
+    }
+
+    const auto Session = ctx.db[player_session_connection_id].find(*ctx.connection_id);
+    if (!Session)
+    {
+        return Err("Not logged in");
+    }
+
+    auto PlayerRow = ctx.db[player_name].find(Session->name);
+    if (!PlayerRow || !PlayerRow->online)
+    {
+        return Err("Not logged in");
+    }
+
+    if (!PlayerRow->is_admin)
+    {
+        return Err("Not an admin");
+    }
+
+    if (rarity > 3)
+    {
+        return Err("Invalid chest rarity");
+    }
+
+    const float YawRad = PlayerRow->rotation.yaw * (3.14159265f / 180.f);
+    const float ForwardX = std::cos(YawRad);
+    const float ForwardY = std::sin(YawRad);
+    const DbVector3 Position{
+        PlayerRow->position.x + ForwardX * kAdminChestForwardDistance,
+        PlayerRow->position.y + ForwardY * kAdminChestForwardDistance,
+        PlayerRow->position.z - kPlayerCapsuleHalfHeight
+    };
+
+    if (!std::isfinite(Position.x) || !std::isfinite(Position.y) || !std::isfinite(Position.z))
+    {
+        return Err("Invalid spawn position");
+    }
+
+    ctx.db[loot_chest].insert(LootChest{
+        0,
+        Position,
+        false,
+        std::string(),
+        kLootChestOutcomeNone,
+        ctx.timestamp,
+        rarity
+    });
+    return Ok();
+}
+
+// Admin-only. Deletes every loot chest, including private claims and close timers.
+SPACETIMEDB_REDUCER(clear_loot_chests, ReducerContext ctx)
+{
+    if (!ctx.connection_id)
+    {
+        return Err("Not logged in");
+    }
+
+    const auto Session = ctx.db[player_session_connection_id].find(*ctx.connection_id);
+    if (!Session)
+    {
+        return Err("Not logged in");
+    }
+
+    auto PlayerRow = ctx.db[player_name].find(Session->name);
+    if (!PlayerRow || !PlayerRow->online)
+    {
+        return Err("Not logged in");
+    }
+
+    if (!PlayerRow->is_admin)
+    {
+        return Err("Not an admin");
+    }
+
+    ctx.db[loot_chest].clear();
+    ctx.db[loot_chest_claim].clear();
+    ctx.db[loot_chest_reset_timer].clear();
     return Ok();
 }
 

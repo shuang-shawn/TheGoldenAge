@@ -91,7 +91,7 @@ void UTheGoldenAgeLootChestSync::ApplyRow(const FLootChestType& Row, bool bPlayO
 
 	const FVector Location(Row.Position.X, Row.Position.Y, Row.Position.Z);
 	Chest->SetActorLocation(Location);
-	Chest->ApplyServerState(Row.IsOpen, Row.SolverName, Row.Outcome, bPlayOutcome);
+	Chest->ApplyServerState(Row.IsOpen, Row.SolverName, Row.Outcome, Row.Rarity, bPlayOutcome);
 }
 
 ATheGoldenAgeLootChest* UTheGoldenAgeLootChestSync::EnsureChest(const FLootChestType& Row)

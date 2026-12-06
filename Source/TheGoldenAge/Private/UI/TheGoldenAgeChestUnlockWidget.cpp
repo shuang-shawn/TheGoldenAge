@@ -20,7 +20,9 @@ namespace TheGoldenAgeChestUnlock
 	static const FLinearColor DefaultBorderColor(1.f, 1.f, 1.f, 0.35f);
 	static const FLinearColor SolvedBorderColor(0.15f, 0.95f, 0.25f, 1.f);
 	static const FLinearColor TextColor(1.f, 1.f, 1.f, 1.f);
-	static constexpr int32 MaxArrowSlots = 8;
+	static constexpr int32 MaxArrowSlots = 32;
+	static constexpr int32 ArrowsPerRow = 10;
+	static constexpr int32 ArrowRowCount = MaxArrowSlots / ArrowsPerRow;
 }
 
 UTheGoldenAgeChestUnlockWidget::UTheGoldenAgeChestUnlockWidget(const FObjectInitializer& ObjectInitializer)
@@ -57,9 +59,9 @@ void UTheGoldenAgeChestUnlockWidget::SetPromptVisible(bool bVisible)
 void UTheGoldenAgeChestUnlockWidget::SetMinigameVisible(bool bVisible)
 {
 	const ESlateVisibility Vis = bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed;
-	if (ArrowRow)
+	if (ArrowGrid)
 	{
-		ArrowRow->SetVisibility(Vis);
+		ArrowGrid->SetVisibility(Vis);
 	}
 	if (TimerBarHost)
 	{
@@ -81,6 +83,20 @@ void UTheGoldenAgeChestUnlockWidget::SetSequence(const TArray<ETheGoldenAgeChest
 		{
 			ArrowLabels[Index]->SetText(FText::FromString(GetArrowGlyph(DisplayedDirections[Index])));
 		}
+	}
+
+	for (int32 RowIndex = 0; RowIndex < ArrowRows.Num(); ++RowIndex)
+	{
+		UHorizontalBox* Row = ArrowRows[RowIndex];
+		if (!Row)
+		{
+			continue;
+		}
+
+		const int32 RowStart = RowIndex * TheGoldenAgeChestUnlock::ArrowsPerRow;
+		const int32 RowEnd = FMath::Min(RowStart + TheGoldenAgeChestUnlock::ArrowsPerRow, DisplayedDirections.Num());
+		const bool bRowHasArrows = RowEnd > RowStart && RowStart < DisplayedDirections.Num();
+		Row->SetVisibility(bRowHasArrows ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
 
 	RefreshArrowStyles();
@@ -134,42 +150,57 @@ void UTheGoldenAgeChestUnlockWidget::BuildLayout()
 	PromptSlot->SetPadding(FMargin(4.f, 2.f));
 	PromptSlot->SetHorizontalAlignment(HAlign_Center);
 
-	ArrowRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("ArrowRow"));
-	ArrowRow->SetVisibility(ESlateVisibility::Collapsed);
+	ArrowGrid = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ArrowGrid"));
+	ArrowGrid->SetVisibility(ESlateVisibility::Collapsed);
 
-	UVerticalBoxSlot* ArrowSlot = RootBox->AddChildToVerticalBox(ArrowRow);
-	ArrowSlot->SetPadding(FMargin(4.f, 6.f));
-	ArrowSlot->SetHorizontalAlignment(HAlign_Center);
+	UVerticalBoxSlot* ArrowGridSlot = RootBox->AddChildToVerticalBox(ArrowGrid);
+	ArrowGridSlot->SetPadding(FMargin(4.f, 6.f));
+	ArrowGridSlot->SetHorizontalAlignment(HAlign_Center);
 
+	ArrowRows.Reserve(TheGoldenAgeChestUnlock::ArrowRowCount);
 	ArrowBorders.Reserve(TheGoldenAgeChestUnlock::MaxArrowSlots);
 	ArrowLabels.Reserve(TheGoldenAgeChestUnlock::MaxArrowSlots);
-	for (int32 Index = 0; Index < TheGoldenAgeChestUnlock::MaxArrowSlots; ++Index)
+
+	for (int32 RowIndex = 0; RowIndex < TheGoldenAgeChestUnlock::ArrowRowCount; ++RowIndex)
 	{
-		const FName BorderName(*FString::Printf(TEXT("ArrowBorder_%d"), Index));
-		const FName LabelName(*FString::Printf(TEXT("ArrowLabel_%d"), Index));
+		const FName RowName(*FString::Printf(TEXT("ArrowRow_%d"), RowIndex));
+		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), RowName);
+		Row->SetVisibility(ESlateVisibility::Collapsed);
 
-		UBorder* Border = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), BorderName);
-		Border->SetPadding(FMargin(6.f, 4.f));
-		Border->SetBrushColor(TheGoldenAgeChestUnlock::DefaultBorderColor);
-		Border->SetVisibility(ESlateVisibility::Collapsed);
+		UVerticalBoxSlot* RowSlot = ArrowGrid->AddChildToVerticalBox(Row);
+		RowSlot->SetPadding(FMargin(0.f, 2.f));
+		RowSlot->SetHorizontalAlignment(HAlign_Center);
+		ArrowRows.Add(Row);
 
-		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), LabelName);
-		Label->SetJustification(ETextJustify::Center);
-		FSlateFontInfo ArrowFont = Label->GetFont();
-		ArrowFont.Size = 22;
-		Label->SetFont(ArrowFont);
-		Label->SetColorAndOpacity(TheGoldenAgeChestUnlock::TextColor);
-		Border->SetContent(Label);
+		for (int32 ColIndex = 0; ColIndex < TheGoldenAgeChestUnlock::ArrowsPerRow; ++ColIndex)
+		{
+			const int32 Index = RowIndex * TheGoldenAgeChestUnlock::ArrowsPerRow + ColIndex;
+			const FName BorderName(*FString::Printf(TEXT("ArrowBorder_%d"), Index));
+			const FName LabelName(*FString::Printf(TEXT("ArrowLabel_%d"), Index));
 
-		UHorizontalBoxSlot* CellSlot = ArrowRow->AddChildToHorizontalBox(Border);
-		CellSlot->SetPadding(FMargin(3.f, 0.f));
+			UBorder* Border = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), BorderName);
+			Border->SetPadding(FMargin(4.f, 3.f));
+			Border->SetBrushColor(TheGoldenAgeChestUnlock::DefaultBorderColor);
+			Border->SetVisibility(ESlateVisibility::Collapsed);
 
-		ArrowBorders.Add(Border);
-		ArrowLabels.Add(Label);
+			UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), LabelName);
+			Label->SetJustification(ETextJustify::Center);
+			FSlateFontInfo ArrowFont = Label->GetFont();
+			ArrowFont.Size = 18;
+			Label->SetFont(ArrowFont);
+			Label->SetColorAndOpacity(TheGoldenAgeChestUnlock::TextColor);
+			Border->SetContent(Label);
+
+			UHorizontalBoxSlot* CellSlot = Row->AddChildToHorizontalBox(Border);
+			CellSlot->SetPadding(FMargin(2.f, 0.f));
+
+			ArrowBorders.Add(Border);
+			ArrowLabels.Add(Label);
+		}
 	}
 
 	TimerBarHost = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("TimerBarHost"));
-	TimerBarHost->SetWidthOverride(180.f);
+	TimerBarHost->SetWidthOverride(320.f);
 	TimerBarHost->SetHeightOverride(14.f);
 	TimerBarHost->SetVisibility(ESlateVisibility::Collapsed);
 

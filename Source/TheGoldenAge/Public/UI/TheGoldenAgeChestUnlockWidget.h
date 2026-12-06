@@ -54,7 +54,10 @@ private:
 	TObjectPtr<UTextBlock> PromptLabel;
 
 	UPROPERTY()
-	TObjectPtr<UHorizontalBox> ArrowRow;
+	TObjectPtr<UVerticalBox> ArrowGrid;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UHorizontalBox>> ArrowRows;
 
 	UPROPERTY()
 	TObjectPtr<USizeBox> TimerBarHost;
