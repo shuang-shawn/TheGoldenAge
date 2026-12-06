@@ -4,25 +4,26 @@
 
 #include "Blueprint/WidgetTree.h"
 #include "Brushes/SlateColorBrush.h"
-#include "Components/Border.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
+#include "Components/Image.h"
 #include "Components/ProgressBar.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Engine/Texture2D.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Styling/SlateTypes.h"
+#include "UObject/ConstructorHelpers.h"
 
 namespace TheGoldenAgeChestUnlock
 {
-	static const FLinearColor DefaultBorderColor(1.f, 1.f, 1.f, 0.35f);
-	static const FLinearColor SolvedBorderColor(0.15f, 0.95f, 0.25f, 1.f);
 	static const FLinearColor TextColor(1.f, 1.f, 1.f, 1.f);
 	static constexpr int32 MaxArrowSlots = 32;
 	static constexpr int32 ArrowsPerRow = 10;
 	static constexpr int32 ArrowRowCount = MaxArrowSlots / ArrowsPerRow;
+	static constexpr float DirectionIconSizePx = 54.f;
 }
 
 UTheGoldenAgeChestUnlockWidget::UTheGoldenAgeChestUnlockWidget(const FObjectInitializer& ObjectInitializer)
@@ -30,21 +31,55 @@ UTheGoldenAgeChestUnlockWidget::UTheGoldenAgeChestUnlockWidget(const FObjectInit
 {
 	SetIsFocusable(false);
 	SetVisibility(ESlateVisibility::HitTestInvisible);
-}
 
-FString UTheGoldenAgeChestUnlockWidget::GetArrowGlyph(ETheGoldenAgeChestArrowDirection Direction)
-{
-	switch (Direction)
+	static ConstructorHelpers::FObjectFinder<UTexture2D> UpOutlineAsset(
+		TEXT("/Game/_Main/Assets/UI/Icons/Minigames/switch_up_outline.switch_up_outline"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> DownOutlineAsset(
+		TEXT("/Game/_Main/Assets/UI/Icons/Minigames/switch_down_outline.switch_down_outline"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> LeftOutlineAsset(
+		TEXT("/Game/_Main/Assets/UI/Icons/Minigames/switch_left_outline.switch_left_outline"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> RightOutlineAsset(
+		TEXT("/Game/_Main/Assets/UI/Icons/Minigames/switch_right_outline.switch_right_outline"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> UpAsset(
+		TEXT("/Game/_Main/Assets/UI/Icons/Minigames/switch_up.switch_up"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> DownAsset(
+		TEXT("/Game/_Main/Assets/UI/Icons/Minigames/switch_down.switch_down"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> LeftAsset(
+		TEXT("/Game/_Main/Assets/UI/Icons/Minigames/switch_left.switch_left"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> RightAsset(
+		TEXT("/Game/_Main/Assets/UI/Icons/Minigames/switch_right.switch_right"));
+
+	if (UpOutlineAsset.Succeeded())
 	{
-	case ETheGoldenAgeChestArrowDirection::Up:
-		return TEXT("\u2191");
-	case ETheGoldenAgeChestArrowDirection::Down:
-		return TEXT("\u2193");
-	case ETheGoldenAgeChestArrowDirection::Left:
-		return TEXT("\u2190");
-	case ETheGoldenAgeChestArrowDirection::Right:
-	default:
-		return TEXT("\u2192");
+		UpOutlineTexture = UpOutlineAsset.Object;
+	}
+	if (DownOutlineAsset.Succeeded())
+	{
+		DownOutlineTexture = DownOutlineAsset.Object;
+	}
+	if (LeftOutlineAsset.Succeeded())
+	{
+		LeftOutlineTexture = LeftOutlineAsset.Object;
+	}
+	if (RightOutlineAsset.Succeeded())
+	{
+		RightOutlineTexture = RightOutlineAsset.Object;
+	}
+	if (UpAsset.Succeeded())
+	{
+		UpTexture = UpAsset.Object;
+	}
+	if (DownAsset.Succeeded())
+	{
+		DownTexture = DownAsset.Object;
+	}
+	if (LeftAsset.Succeeded())
+	{
+		LeftTexture = LeftAsset.Object;
+	}
+	if (RightAsset.Succeeded())
+	{
+		RightTexture = RightAsset.Object;
 	}
 }
 
@@ -72,16 +107,21 @@ void UTheGoldenAgeChestUnlockWidget::SetMinigameVisible(bool bVisible)
 void UTheGoldenAgeChestUnlockWidget::SetSequence(const TArray<ETheGoldenAgeChestArrowDirection>& Directions)
 {
 	DisplayedDirections = Directions;
-	for (int32 Index = 0; Index < ArrowLabels.Num(); ++Index)
+	SolvedArrowCount = 0;
+
+	for (int32 Index = 0; Index < ArrowIcons.Num(); ++Index)
 	{
-		const bool bShow = Index < DisplayedDirections.Num();
-		if (ArrowBorders.IsValidIndex(Index))
+		UImage* Icon = ArrowIcons[Index];
+		if (!Icon)
 		{
-			ArrowBorders[Index]->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+			continue;
 		}
-		if (ArrowLabels.IsValidIndex(Index) && bShow)
+
+		const bool bShow = Index < DisplayedDirections.Num();
+		Icon->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+		if (bShow)
 		{
-			ArrowLabels[Index]->SetText(FText::FromString(GetArrowGlyph(DisplayedDirections[Index])));
+			ApplyDirectionIcon(Icon, DisplayedDirections[Index], false);
 		}
 	}
 
@@ -98,8 +138,6 @@ void UTheGoldenAgeChestUnlockWidget::SetSequence(const TArray<ETheGoldenAgeChest
 		const bool bRowHasArrows = RowEnd > RowStart && RowStart < DisplayedDirections.Num();
 		Row->SetVisibility(bRowHasArrows ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
-
-	RefreshArrowStyles();
 }
 
 void UTheGoldenAgeChestUnlockWidget::SetSolvedCount(int32 Count)
@@ -158,8 +196,9 @@ void UTheGoldenAgeChestUnlockWidget::BuildLayout()
 	ArrowGridSlot->SetHorizontalAlignment(HAlign_Center);
 
 	ArrowRows.Reserve(TheGoldenAgeChestUnlock::ArrowRowCount);
-	ArrowBorders.Reserve(TheGoldenAgeChestUnlock::MaxArrowSlots);
-	ArrowLabels.Reserve(TheGoldenAgeChestUnlock::MaxArrowSlots);
+	ArrowIcons.Reserve(TheGoldenAgeChestUnlock::MaxArrowSlots);
+
+	const FVector2D IconSize(TheGoldenAgeChestUnlock::DirectionIconSizePx, TheGoldenAgeChestUnlock::DirectionIconSizePx);
 
 	for (int32 RowIndex = 0; RowIndex < TheGoldenAgeChestUnlock::ArrowRowCount; ++RowIndex)
 	{
@@ -168,39 +207,31 @@ void UTheGoldenAgeChestUnlockWidget::BuildLayout()
 		Row->SetVisibility(ESlateVisibility::Collapsed);
 
 		UVerticalBoxSlot* RowSlot = ArrowGrid->AddChildToVerticalBox(Row);
-		RowSlot->SetPadding(FMargin(0.f, 2.f));
+		RowSlot->SetPadding(FMargin(0.f, 1.f));
 		RowSlot->SetHorizontalAlignment(HAlign_Center);
 		ArrowRows.Add(Row);
 
 		for (int32 ColIndex = 0; ColIndex < TheGoldenAgeChestUnlock::ArrowsPerRow; ++ColIndex)
 		{
 			const int32 Index = RowIndex * TheGoldenAgeChestUnlock::ArrowsPerRow + ColIndex;
-			const FName BorderName(*FString::Printf(TEXT("ArrowBorder_%d"), Index));
-			const FName LabelName(*FString::Printf(TEXT("ArrowLabel_%d"), Index));
+			const FName IconName(*FString::Printf(TEXT("ArrowIcon_%d"), Index));
 
-			UBorder* Border = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), BorderName);
-			Border->SetPadding(FMargin(4.f, 3.f));
-			Border->SetBrushColor(TheGoldenAgeChestUnlock::DefaultBorderColor);
-			Border->SetVisibility(ESlateVisibility::Collapsed);
+			UImage* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), IconName);
+			Icon->SetBrushSize(IconSize);
+			Icon->SetDesiredSizeOverride(IconSize);
+			Icon->SetVisibility(ESlateVisibility::Collapsed);
 
-			UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), LabelName);
-			Label->SetJustification(ETextJustify::Center);
-			FSlateFontInfo ArrowFont = Label->GetFont();
-			ArrowFont.Size = 18;
-			Label->SetFont(ArrowFont);
-			Label->SetColorAndOpacity(TheGoldenAgeChestUnlock::TextColor);
-			Border->SetContent(Label);
-
-			UHorizontalBoxSlot* CellSlot = Row->AddChildToHorizontalBox(Border);
+			UHorizontalBoxSlot* CellSlot = Row->AddChildToHorizontalBox(Icon);
 			CellSlot->SetPadding(FMargin(2.f, 0.f));
+			CellSlot->SetHorizontalAlignment(HAlign_Center);
+			CellSlot->SetVerticalAlignment(VAlign_Center);
 
-			ArrowBorders.Add(Border);
-			ArrowLabels.Add(Label);
+			ArrowIcons.Add(Icon);
 		}
 	}
 
 	TimerBarHost = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("TimerBarHost"));
-	TimerBarHost->SetWidthOverride(320.f);
+	TimerBarHost->SetWidthOverride(580.f);
 	TimerBarHost->SetHeightOverride(14.f);
 	TimerBarHost->SetVisibility(ESlateVisibility::Collapsed);
 
@@ -225,14 +256,46 @@ void UTheGoldenAgeChestUnlockWidget::BuildLayout()
 
 void UTheGoldenAgeChestUnlockWidget::RefreshArrowStyles()
 {
-	for (int32 Index = 0; Index < ArrowBorders.Num(); ++Index)
+	for (int32 Index = 0; Index < ArrowIcons.Num(); ++Index)
 	{
-		if (!ArrowBorders[Index])
+		if (!ArrowIcons[Index] || Index >= DisplayedDirections.Num())
 		{
 			continue;
 		}
 
-		const bool bSolved = Index < SolvedArrowCount;
-		ArrowBorders[Index]->SetBrushColor(bSolved ? TheGoldenAgeChestUnlock::SolvedBorderColor : TheGoldenAgeChestUnlock::DefaultBorderColor);
+		ApplyDirectionIcon(ArrowIcons[Index], DisplayedDirections[Index], Index < SolvedArrowCount);
+	}
+}
+
+void UTheGoldenAgeChestUnlockWidget::ApplyDirectionIcon(UImage* Icon, ETheGoldenAgeChestArrowDirection Direction, bool bSolved) const
+{
+	if (!Icon)
+	{
+		return;
+	}
+
+	if (UTexture2D* Texture = ResolveDirectionTexture(Direction, bSolved))
+	{
+		Icon->SetBrushFromTexture(Texture, false);
+	}
+
+	const FVector2D IconSize(TheGoldenAgeChestUnlock::DirectionIconSizePx, TheGoldenAgeChestUnlock::DirectionIconSizePx);
+	Icon->SetBrushSize(IconSize);
+	Icon->SetDesiredSizeOverride(IconSize);
+}
+
+UTexture2D* UTheGoldenAgeChestUnlockWidget::ResolveDirectionTexture(ETheGoldenAgeChestArrowDirection Direction, bool bSolved) const
+{
+	switch (Direction)
+	{
+	case ETheGoldenAgeChestArrowDirection::Up:
+		return bSolved ? UpTexture : UpOutlineTexture;
+	case ETheGoldenAgeChestArrowDirection::Down:
+		return bSolved ? DownTexture : DownOutlineTexture;
+	case ETheGoldenAgeChestArrowDirection::Left:
+		return bSolved ? LeftTexture : LeftOutlineTexture;
+	case ETheGoldenAgeChestArrowDirection::Right:
+	default:
+		return bSolved ? RightTexture : RightOutlineTexture;
 	}
 }

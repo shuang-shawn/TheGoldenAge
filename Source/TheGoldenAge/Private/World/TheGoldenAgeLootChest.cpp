@@ -129,7 +129,7 @@ ATheGoldenAgeLootChest::ATheGoldenAgeLootChest()
 	UnlockWidget->SetupAttachment(SceneRoot);
 	UnlockWidget->SetWidgetSpace(EWidgetSpace::Screen);
 	UnlockWidget->SetWidgetClass(UTheGoldenAgeChestUnlockWidget::StaticClass());
-	UnlockWidget->SetDrawSize(FVector2D(420.f, 300.f));
+	UnlockWidget->SetDrawSize(FVector2D(600.f, 360.f));
 	UnlockWidget->SetPivot(FVector2D(0.5f, 1.f));
 	UnlockWidget->SetRelativeLocation(FVector(0.f, 0.f, 400.f));
 	UnlockWidget->SetCollisionEnabled(ECollisionEnabled::NoCollision);

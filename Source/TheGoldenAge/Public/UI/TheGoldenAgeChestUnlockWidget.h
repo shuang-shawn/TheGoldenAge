@@ -6,11 +6,12 @@
 #include "Blueprint/UserWidget.h"
 #include "TheGoldenAgeChestUnlockWidget.generated.h"
 
-class UBorder;
 class UHorizontalBox;
+class UImage;
 class UProgressBar;
 class USizeBox;
 class UTextBlock;
+class UTexture2D;
 class UVerticalBox;
 
 UENUM(BlueprintType)
@@ -22,7 +23,7 @@ enum class ETheGoldenAgeChestArrowDirection : uint8
 	Right
 };
 
-/** World-space chest prompt and unlock sequence (arrows above timer). */
+/** World-space chest prompt and unlock sequence (direction icons above the timer). */
 UCLASS()
 class THEGOLDENAGE_API UTheGoldenAgeChestUnlockWidget : public UUserWidget
 {
@@ -30,9 +31,6 @@ class THEGOLDENAGE_API UTheGoldenAgeChestUnlockWidget : public UUserWidget
 
 public:
 	UTheGoldenAgeChestUnlockWidget(const FObjectInitializer& ObjectInitializer);
-
-	UFUNCTION(BlueprintPure, Category = "Chest")
-	static FString GetArrowGlyph(ETheGoldenAgeChestArrowDirection Direction);
 
 	void SetPromptVisible(bool bVisible);
 	void SetMinigameVisible(bool bVisible);
@@ -46,6 +44,8 @@ protected:
 private:
 	void BuildLayout();
 	void RefreshArrowStyles();
+	void ApplyDirectionIcon(UImage* Icon, ETheGoldenAgeChestArrowDirection Direction, bool bSolved) const;
+	UTexture2D* ResolveDirectionTexture(ETheGoldenAgeChestArrowDirection Direction, bool bSolved) const;
 
 	UPROPERTY()
 	TObjectPtr<UVerticalBox> RootBox;
@@ -66,10 +66,31 @@ private:
 	TObjectPtr<UProgressBar> TimerBar;
 
 	UPROPERTY()
-	TArray<TObjectPtr<UBorder>> ArrowBorders;
+	TArray<TObjectPtr<UImage>> ArrowIcons;
 
 	UPROPERTY()
-	TArray<TObjectPtr<UTextBlock>> ArrowLabels;
+	TObjectPtr<UTexture2D> UpOutlineTexture;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> DownOutlineTexture;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> LeftOutlineTexture;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> RightOutlineTexture;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> UpTexture;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> DownTexture;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> LeftTexture;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> RightTexture;
 
 	TArray<ETheGoldenAgeChestArrowDirection> DisplayedDirections;
 	int32 SolvedArrowCount = 0;
